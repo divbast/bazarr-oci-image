@@ -323,59 +323,110 @@ func TestNoWritesOutsideConfig(t *testing.T) {
 	tb.Logf("%s diff of a container that only printed the version: %s", e.Name(), none(engineOwn))
 }
 
-// mainWaitPatch is the one change the build makes to Bazarr's own code.
-const mainWaitPatch = "../../build/patches/main-wait.patch"
+// The two changes the build makes to Bazarr's own code, in the order it
+// applies them.
+const (
+	mainWaitPatch = "../../build/patches/main-wait.patch"
+	stopJobsPatch = "../../build/patches/stop-jobs.patch"
+)
 
-// patchSBOMCode is Python that prints Bazarr's bazarr/main.py, then a
-// line of NUL, then the patch the image's declared SBOM records in
-// Bazarr's pedigree, and its commit.
+// patchSBOMCode is Python that prints Bazarr's bazarr/main.py, a NUL,
+// its bazarr/app/server.py, a NUL, then the patches the image's declared
+// SBOM records in Bazarr's pedigree, and its commit.
 const patchSBOMCode = `import json, sys
 sys.stdout.write(open("/app/bazarr/main.py").read())
+sys.stdout.write("\0")
+sys.stdout.write(open("/app/bazarr/app/server.py").read())
 sys.stdout.write("\0")
 c = [c for c in json.load(open("/usr/local/share/divbast/sbom.cdx.json"))["components"] if c["name"] == "bazarr"]
 p = c[0]["pedigree"] if len(c) == 1 else {}
 sys.stdout.write(json.dumps({"version": c[0]["version"] if c else "", "patches": [x["diff"]["text"]["content"] for x in p.get("patches", [])], "commits": [x["uid"] for x in p.get("commits", [])]}))
 `
 
-// TestShutdownWaitPatched checks that bazarr/main.py in the image ends
-// with what build/patches/main-wait.patch adds, after upstream's last
-// line, and that the SBOM the image declares records that patch, whole,
-// in Bazarr's pedigree, with the commit and version the Containerfile
-// pins: the one change made to Bazarr's code, which TestUIRestart and
-// TestUIShutdown need.
-func TestShutdownWaitPatched(t *testing.T) {
-	t.Parallel()
+// patched is what patchSBOMCode reads in the image.
+type patched struct {
+	main, server string
+	sbom         struct {
+		Version string
+		Patches []string
+		Commits []string
+	}
+}
+
+// readPatched runs patchSBOMCode in the image.
+func readPatched(t *testing.T) patched {
+	t.Helper()
 	e, image := underTest(t)
-	patch, err := os.ReadFile(mainWaitPatch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var added []string
-	for l := range strings.SplitSeq(string(patch), "\n") {
-		if strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++") {
-			added = append(added, l[1:])
-		}
-	}
 	res, err := e.Run(t.Context(), t, &harness.RunSpec{
 		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
 		Entrypoint: []string{venvPython}, Args: []string{"-I", "-c", patchSBOMCode},
 	})
 	if err != nil || res.Code != 0 {
-		t.Fatalf("reading main.py and the SBOM: %v, exit %d: %s", err, res.Code, res.Stderr)
+		t.Fatalf("reading main.py, server.py and the SBOM: %v, exit %d: %s", err, res.Code, res.Stderr)
 	}
-	main, sbom, _ := strings.Cut(string(res.Stdout), "\x00")
+	parts := strings.SplitN(string(res.Stdout), "\x00", 3)
+	if len(parts) != 3 {
+		t.Fatalf("patchSBOMCode printed %d parts", len(parts))
+	}
+	got := patched{main: parts[0], server: parts[1]}
+	if err = json.Unmarshal([]byte(parts[2]), &got.sbom); err != nil {
+		t.Fatalf("the SBOM's Bazarr is no JSON: %v: %s", err, harness.Clip(parts[2]))
+	}
+	return got
+}
+
+// readPatch returns the patch at path, and the new side of each of its
+// hunks: every context line and added line, in order, as the patched
+// file holds them.
+func readPatch(t *testing.T, path string) (patch string, hunks []string) {
+	t.Helper()
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is mainWaitPatch or stopJobsPatch, this repository's own files
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cur []string
+	in := false
+	for l := range strings.SplitSeq(string(data), "\n") {
+		switch {
+		case strings.HasPrefix(l, "@@"):
+			if in {
+				hunks = append(hunks, strings.Join(cur, "\n"))
+			}
+			in, cur = true, make([]string, 0, 2)
+		case !in, strings.HasPrefix(l, "-"):
+		case strings.HasPrefix(l, "+"), strings.HasPrefix(l, " "):
+			cur = append(cur, l[1:])
+		case l == "":
+			cur = append(cur, "")
+		}
+	}
+	if in {
+		hunks = append(hunks, strings.TrimRight(strings.Join(cur, "\n"), "\n"))
+	}
+	return string(data), hunks
+}
+
+// TestShutdownWaitPatched checks that bazarr/main.py in the image ends
+// with what build/patches/main-wait.patch adds, after upstream's last
+// line, which TestUIRestart and TestUIShutdown need; and that the SBOM the
+// image declares records, in Bazarr's pedigree, the commit and version
+// the Containerfile pins, and the two changes made to Bazarr's code,
+// main-wait.patch and stop-jobs.patch, each whole, in that order.
+func TestShutdownWaitPatched(t *testing.T) {
+	t.Parallel()
+	got := readPatched(t)
+	patch, _ := readPatch(t, mainWaitPatch)
+	stopJobs, _ := readPatch(t, stopJobsPatch)
+	var added []string
+	for l := range strings.SplitSeq(patch, "\n") {
+		if strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++") {
+			added = append(added, l[1:])
+		}
+	}
 	checks := harness.NewChecks(t)
 	checks.True("the patch adds lines", len(added) > 3, strings.Join(added, "\n"))
 	want := "    webserver.start()\n" + strings.Join(added, "\n") + "\n"
-	checks.True("bazarr/main.py ends with upstream's last line, then the patch's", strings.HasSuffix(main, want), harness.Clip(main[max(0, len(main)-len(want)-40):]))
-	var got struct {
-		Version string
-		Patches []string
-		Commits []string
-	}
-	if err = json.Unmarshal([]byte(sbom), &got); err != nil {
-		t.Fatalf("the SBOM's Bazarr is no JSON: %v: %s", err, harness.Clip(sbom))
-	}
+	checks.True("bazarr/main.py ends with upstream's last line, then the patch's", strings.HasSuffix(got.main, want), harness.Clip(got.main[max(0, len(got.main)-len(want)-40):]))
 	data, err := os.ReadFile("../../Containerfile")
 	if err != nil {
 		t.Fatal(err)
@@ -385,8 +436,24 @@ func TestShutdownWaitPatched(t *testing.T) {
 		t.Fatal("the Containerfile has no ARG BAZARR_COMMIT= line")
 	}
 	bazarr, _ := imageVersion(t)
-	harness.Equal(checks, "the SBOM's Bazarr is the version the Containerfile pins", bazarr, got.Version)
-	harness.Equal(checks, "its pedigree names the commit the Containerfile pins", string(commit[1]), strings.Join(got.Commits, " "))
-	checks.True("its pedigree records build/patches/main-wait.patch, whole, and nothing else",
-		len(got.Patches) == 1 && got.Patches[0] == string(patch), fmt.Sprintf("%d patches", len(got.Patches)))
+	harness.Equal(checks, "the SBOM's Bazarr is the version the Containerfile pins", bazarr, got.sbom.Version)
+	harness.Equal(checks, "its pedigree names the commit the Containerfile pins", string(commit[1]), strings.Join(got.sbom.Commits, " "))
+	checks.True("its pedigree records main-wait.patch, then stop-jobs.patch, each whole, and nothing else",
+		len(got.sbom.Patches) == 2 && got.sbom.Patches[0] == patch && got.sbom.Patches[1] == stopJobs, fmt.Sprintf("%d patches", len(got.sbom.Patches)))
+}
+
+// TestStopJobsPatched checks that bazarr/app/server.py in the image holds
+// each hunk of build/patches/stop-jobs.patch as the patch leaves it, its
+// context and added lines together: the change TestStopDuringSync needs.
+func TestStopJobsPatched(t *testing.T) {
+	t.Parallel()
+	got := readPatched(t)
+	_, hunks := readPatch(t, stopJobsPatch)
+	checks := harness.NewChecks(t)
+	harness.Equal(checks, "stop-jobs.patch has two hunks", 2, len(hunks))
+	for i, h := range hunks {
+		checks.True(fmt.Sprintf("bazarr/app/server.py holds hunk %d as the patch leaves it", i+1), strings.Contains(got.server, h), h)
+	}
+	checks.True("the interrupt handler waits for jobs before it shuts Bazarr down",
+		strings.Contains(got.server, "            stop_jobs(JOBS_STOP_WAIT)\n            self.shutdown(EXIT_INTERRUPT)\n"), "")
 }

@@ -244,13 +244,19 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
-# One change to Bazarr's own code, build/patches/main-wait.patch, which
-# says why: bazarr/main.py waits, 5 s at most, for the request thread that
-# shuts Bazarr down or restarts it, so that the thread writes its stop or
-# restart file before the process ends. It is applied only where it fits
-# exactly: start() still the file's last line, waitress's request threads
-# still named waitress-N, and every line of the patch's context as it was.
-COPY build/patches/main-wait.patch /tmp/patches/main-wait.patch
+# Two changes to Bazarr's own code, each a patch in build/patches that
+# says why. main-wait.patch: bazarr/main.py waits, 5 s at most, for the
+# request thread that shuts Bazarr down or restarts it, so that the thread
+# writes its stop or restart file before the process ends. stop-jobs.patch:
+# on SIGINT, app/server.py stops the scheduler and the job queue's pending
+# jobs, and waits, 2 s at most, for running jobs to end before the
+# database closes. Each is applied only where it fits exactly: for the
+# first, start() still the file's last line and waitress's request threads
+# still named waitress-N; for the second, the job queue still running each
+# job in a thread whose target is its _run_job, behind _queue_lock, and
+# the scheduler still an aps_scheduler with get_running_tasks; and for
+# both, every line of the patch's context as it was.
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         && grep -qF 'name=f"waitress-{thread_no}"' libs/waitress/task.py \
@@ -258,7 +264,17 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/main-wait.patch does not fit Bazarr ${BAZARR_VERSION}: bazarr/main.py must end with webserver.start(), and libs/waitress/task.py must name its threads waitress-N. Check whether upstream still needs the wait, then update or remove the patch" >&2; \
         exit 1; \
     fi \
+    && if ! { grep -qF 'job_thread = Thread(target=self._run_job)' bazarr/app/jobs_queue.py \
+        && grep -qF 'with self._queue_lock:' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_pending_queue = deque()' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.aps_scheduler = BackgroundScheduler(' bazarr/app/scheduler.py \
+        && grep -qF 'def get_running_tasks(self):' bazarr/app/scheduler.py \
+        && git apply --check /tmp/patches/stop-jobs.patch; }; then \
+        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue a deque, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
+        exit 1; \
+    fi \
     && git apply /tmp/patches/main-wait.patch \
+    && git apply /tmp/patches/stop-jobs.patch \
     && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \
@@ -503,7 +519,7 @@ RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-ha
 FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
-COPY build/patches/main-wait.patch /tmp/patches/main-wait.patch
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
@@ -542,11 +558,14 @@ missing = expected - {c["name"] for c in components}
 if missing:
     sys.exit("ERROR: the carriers' SBOMs lack " + ", ".join(sorted(missing)))
 
-# Bazarr itself: the commit it is built from, and the one change made to
-# its code, build/patches/main-wait.patch, whole, as its pedigree.
+# Bazarr itself: the commit it is built from, and the two changes made to
+# its code, build/patches/main-wait.patch and stop-jobs.patch, each whole,
+# in the order the build applies them, as its pedigree.
 version, commit = os.environ["BAZARR_VERSION"], os.environ["BAZARR_COMMIT"]
-with open("/tmp/patches/main-wait.patch") as f:
-    patch = f.read()
+patches = []
+for name in ("main-wait.patch", "stop-jobs.patch"):
+    with open("/tmp/patches/" + name) as f:
+        patches.append({"type": "unofficial", "diff": {"text": {"contentType": "text/x-diff", "content": f.read()}}})
 components.insert(0, {
     "type": "application",
     "name": "bazarr",
@@ -556,7 +575,7 @@ components.insert(0, {
     "properties": [{"name": "path", "value": "/app"}],
     "pedigree": {
         "commits": [{"uid": commit, "url": f"https://github.com/morpheus65535/bazarr/commit/{commit}"}],
-        "patches": [{"type": "unofficial", "diff": {"text": {"contentType": "text/x-diff", "content": patch}}}],
+        "patches": patches,
     },
 })
 json.dump({
