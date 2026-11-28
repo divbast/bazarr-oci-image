@@ -135,6 +135,11 @@ Each was measured on the built image, under the contract's confinement:
 - `postprocessing_cmd` naming `/bin/sh`, or a `#!/bin/sh` script: Bazarr
   logs `[Errno 2] No such file or directory`; a `.py` with no first line,
   run directly: `[Errno 8] Exec format error`
+- A start where GitHub and jsDelivr accept connections and never answer,
+  as where outbound traffic is dropped: 158.5 s to healthy, since Bazarr
+  waits out its release and announcement checks' timeouts, twice each,
+  before its web server starts. On an `--internal` network, which
+  refuses at once: 8.8 s. The README's startup probe allows 300 s
 
 ### The rules the build keeps
 

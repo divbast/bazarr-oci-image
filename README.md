@@ -222,7 +222,7 @@ spec:
           startupProbe:
             exec:
               command: ["/usr/local/bin/divbast-bazarr", "health"]
-            failureThreshold: 30
+            failureThreshold: 150
             periodSeconds: 2
             timeoutSeconds: 10
           livenessProbe:
@@ -254,6 +254,11 @@ spec:
   `/config`.
 - The probes run the image's own health check, which reads Bazarr's base
   URL from its settings, so they keep working when you set one.
+- The startup probe allows 300 s (150 tries, 2 s apart). Bazarr's
+  start-up release and announcement checks wait out their timeouts when
+  outbound traffic is dropped, so a slow first readiness in such a
+  network is expected: with GitHub and jsDelivr never answering, a
+  start took about 160 s to be healthy, against about 9 s otherwise.
 - An `emptyDir` cannot be mounted `noexec`, as the `--tmpfs` above is.
 - Kubernetes gives a pod 30 s to stop by default, which is enough; see
   [Stopping](#stopping).
