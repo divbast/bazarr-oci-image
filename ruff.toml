@@ -21,10 +21,8 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-# The demo is a script the image runs by its path, not a package anything
-# imports, so it has no __init__.py
-"app/server.py" = ["INP001"]
-# So are the build's check on Bazarr's vendored libraries, and its test
+# The build's check on Bazarr's vendored libraries, and its test, are
+# scripts the build runs by their paths, so they have no __init__.py
 "build/replace_libs.py" = ["INP001"]
 # The test is the standard library's unittest, as the build venv that runs
 # it has no pytest, so its assertions are unittest's, not pytest's assert

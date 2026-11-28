@@ -426,12 +426,7 @@ RUN --network=none python3 -m venv --without-pip /app/venv \
     && /app/venv/bin/python -I -c 'import sys; from PIL import features; \
 missing = [f for f in ("jpg", "jpg_2000", "libtiff", "zlib", "webp", "avif", "freetype2", "raqm", "littlecms2") if not features.check(f)]; \
 sys.exit("ERROR: Pillow was built without " + ", ".join(missing)) if missing else print("Pillow: every codec")'
-# Bytecode for -OO, compiled now since the root is read-only at run time.
-# A hash-based .pyc that is never checked against its source needs no
-# timestamp, so the same sources give the same files. Then the venv's
-# interpreter, as it names itself once it runs as the venv's, for the
-# probe stage to build into divbast-bazarr, which runs Bazarr's launcher
-# with it.
+# Bazarr's own tree, from the app stage, beside the venv.
 COPY --from=app /app /app
 # Then each of those releases over upstream's copy in libs/, which Bazarr
 # puts in front of sys.path, so its copies are the ones that run: the
@@ -467,7 +462,18 @@ RUN --network=none shopt -s nullglob \
     && /opt/build/bin/python -I /usr/local/lib/replace-libs/replace_libs.py /app/libs /tmp/vendored /src/python/vendored.lock \
     && check-libs /app \
     && rm -rf /tmp/vendored
-RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app \
+# Bytecode at optimisation level 0, which is how Bazarr's launcher and the
+# process it starts run (plain python3, no -O), compiled now since the root
+# is read-only at run time. A hash-based .pyc that is never checked against
+# its source needs no timestamp, so the same sources give the same files.
+# Then /app is made root's, directories 0755 and files 0644, but for the
+# venv's commands and the compiled libraries. Last, the venv's interpreter,
+# as it names itself once it runs as the venv's, for the probe stage to
+# build into divbast-bazarr, which runs Bazarr's launcher with it.
+RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-hash /app/venv/lib /app \
+    && chown -R 0:0 /app \
+    && find /app -type d -exec chmod 0755 {} + \
+    && find /app -type f ! -path '/app/venv/bin/*' ! -name '*.so' ! -name '*.so.*' -exec chmod 0644 {} + \
     && /app/venv/bin/python -I -c 'import sys; assert sys.prefix != sys.base_prefix, "not a venv"; print(sys.executable)' >/python-path
 
 # The native tools the app runs, unrar, FFmpeg and MediaInfo, come from
@@ -546,7 +552,8 @@ RUN python=$(cat /tmp/python-path) \
     && test -n "${python}" \
     && CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags "-s -w -X main.version=${BAZARR_VERSION} -X main.python=${python}" \
-    -o /out/divbast-bazarr ./cmd/divbast-bazarr
+    -o /out/divbast-bazarr ./cmd/divbast-bazarr \
+    && install -d /out/config
 
 FROM runtime
 ARG BAZARR_VERSION
@@ -568,23 +575,31 @@ COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 /doc/ffmpeg /usr/local/share/doc/ffmpeg
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /doc/mediainfo /usr/local/share/doc/mediainfo
 COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
+# Bazarr's directory, empty and uid 65532's, and not a VOLUME: a new named
+# volume mounted here takes its owner from it, so Bazarr can write to it.
+COPY --from=probe --chown=65532:65532 /out/config /config
 
-# UTF-8 for the app; no .pyc written at run time, on a read-only root,
-# which the build compiled already; and each log line to the engine as it
-# is written.
-ENV LC_ALL=C.UTF-8 \
+# The venv's tools first, then DHI's own PATH; UTF-8 for the app; no .pyc
+# written at run time, on a read-only root, which the build compiled
+# already; and each log line to the engine as it is written.
+ENV PATH=/app/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LC_ALL=C.UTF-8 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# An app adds the licences of everything it ships beyond its base: its
-# own, its upstream's, and each Python package's, which its dist-info
-# names, and the tools' under /usr/local/share/doc; and the
-# io.github.divbast.scan.sboms label, which ci's scan reads.
+# The licences of what the image ships beyond its base, as each states
+# them: this repository's and Bazarr's, GPL-3.0-only; the three tool
+# carriers' SBOM components (unrar, FFmpeg, MediaInfo, MediaInfoLib,
+# ZenLib, tinyxml2, int128, jni, tfsxml); and the metadata of each Python
+# package, the venv's and Bazarr's libs/. A component or package whose
+# entry names no SPDX licence is left out. The SBOM label is what ci's scan
+# reads. Which file carries which licence is in each package's dist-info,
+# and in /usr/local/share/doc for the tools.
 LABEL org.opencontainers.image.source="https://github.com/divbast/bazarr-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/bazarr-oci-image" \
     org.opencontainers.image.title="Bazarr" \
     org.opencontainers.image.version="${BAZARR_VERSION}" \
-    org.opencontainers.image.licenses="GPL-3.0-only" \
+    org.opencontainers.image.licenses="GPL-3.0-only AND GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND LGPL-2.1-only AND (MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later) AND MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND 0BSD AND MIT AND MIT-CMU AND ISC AND PSF-2.0 AND ZPL-2.1 AND Zlib AND LicenseRef-UnRAR" \
     io.github.divbast.scan.sboms="/usr/local/share/divbast/sbom.cdx.json"
 
 EXPOSE 8080
@@ -592,7 +607,7 @@ EXPOSE 8080
 # --timeout must clear divbast-bazarr health's own budget of 4 s for its
 # one exchange. Podman reads no HEALTHCHECK from an image published as an
 # OCI index: its users pass the same array as --health-cmd.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD ["/usr/local/bin/divbast-bazarr", "health"]
 USER 65532:65532
 # PID 1 runs Bazarr's own launcher, bazarr.py, in a process group of its
