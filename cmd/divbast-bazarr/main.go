@@ -145,6 +145,10 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		return 1
 	}
 	tmp, cache := filepath.Join(dir, "tmp"), filepath.Join(dir, "cache")
+	if err = unlink(tmp); err != nil {
+		complain(stderr, "could not replace %s with a folder: %v. %s", tmp, err, giveAll(dir))
+		return 1
+	}
 	for _, d := range []string{tmp, cache} {
 		if err = os.MkdirAll(d, 0o700); err != nil {
 			complain(stderr, "could not create %s: %v", d, err)
@@ -186,7 +190,10 @@ func writable(dir string) error {
 
 // foreign returns the first of written, in dir, that exists and that
 // this user cannot write, or, for a folder, cannot write or enter, with
-// what access(2) said of it.
+// what access(2) said of it. It follows a link on purpose: it only reads,
+// and so judges the place Bazarr would write to, as a log/ linked to a
+// folder on another volume, which passes when that folder is this user's
+// to write, and is refused, named by its path in dir, when it is not.
 func foreign(dir string) (string, error) {
 	for _, name := range written {
 		path := filepath.Join(dir, name)
@@ -219,8 +226,25 @@ func giveAll(dir string) string {
 		"chown -R %d:%d <dir> as root, for the folder <dir> mounted there", dir, uid, uid, gid)
 }
 
-// empty removes everything in dir, and keeps dir. A link in it is
-// removed, never followed.
+// unlink removes what is at path when it is not a real folder: a link,
+// which is removed itself, never what it leads to, or a file. MkdirAll
+// then makes a real folder there, and empty never empties a folder
+// outside /config through a link.
+func unlink(path string) error {
+	fi, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil // MkdirAll makes it
+	case err != nil:
+		return err
+	case fi.IsDir():
+		return nil
+	}
+	return os.Remove(path)
+}
+
+// empty removes everything in dir, a real folder, and keeps dir. A link
+// in it is removed, never followed.
 func empty(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

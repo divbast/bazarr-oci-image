@@ -297,3 +297,111 @@ func TestServeEmptiesTmp(t *testing.T) {
 		t.Errorf("the file the link led to is now %q, %v; want it untouched", b, err)
 	}
 }
+
+// TestServeReplacesLinkedTmp: a /config/tmp that is a link, to a folder
+// outside /config, or anything else but a folder, is removed itself,
+// never what it leads to, and a real folder of mode 0700 made in its
+// place, which serve then empties: emptying the link would empty the
+// folder it leads to.
+func TestServeReplacesLinkedTmp(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		make func(t *testing.T, tmp string) (check func(t *testing.T))
+	}{
+		{"link to a folder", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			outside := t.TempDir()
+			kept := filepath.Join(outside, "kept")
+			if err := os.WriteFile(kept, []byte("elsewhere"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, tmp); err != nil {
+				t.Fatal(err)
+			}
+			return func(t *testing.T) {
+				t.Helper()
+				if b, err := os.ReadFile(kept); err != nil || string(b) != "elsewhere" { //nolint:gosec // G304: the test's own file
+					t.Errorf("the file in the folder tmp led to is now %q, %v; want it untouched", b, err)
+				}
+			}
+		}},
+		{"link to nothing", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), tmp); err != nil {
+				t.Fatal(err)
+			}
+			return func(*testing.T) {}
+		}},
+		{"a file", func(t *testing.T, tmp string) func(t *testing.T) {
+			t.Helper()
+			if err := os.WriteFile(tmp, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return func(*testing.T) {}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			tmp := filepath.Join(dir, "tmp")
+			check := tt.make(t, tmp)
+			var r recorder
+			var stderr bytes.Buffer
+			if code := serve(t.Context(), testPython, dir, nil, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+				t.Fatalf("serve() = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
+			}
+			check(t)
+			fi, err := os.Lstat(tmp)
+			if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+				t.Errorf("%s: %v, %v; want a real folder of mode 0700", tmp, fi, err)
+			}
+			if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+				t.Errorf("%s holds %v, %v; want it empty", tmp, left, err)
+			}
+		})
+	}
+}
+
+// TestServeJudgesLinkedEntryByTarget: the check on what Bazarr writes
+// follows a link, since it only reads, with access(2), and so judges the
+// place Bazarr would write to: a log/ linked to a folder on another
+// volume that uid 65532 can write passes, and one it cannot write is
+// refused, with the line naming log/ by its path in /config.
+func TestServeJudgesLinkedEntryByTarget(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to read-only folders")
+	}
+	t.Run("writable target", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		if err := os.Symlink(t.TempDir(), filepath.Join(dir, "log")); err != nil {
+			t.Fatal(err)
+		}
+		var r recorder
+		var stderr bytes.Buffer
+		if code := serve(t.Context(), testPython, dir, nil, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+			t.Errorf("serve() with log/ linked to a writable folder = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
+		}
+	})
+	t.Run("target another's", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		target := t.TempDir()
+		if err := os.Chmod(target, 0o500); err != nil { //nolint:gosec // G302: read-only on purpose
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(target, 0o700) }) //nolint:gosec // G302: so t.TempDir can remove it
+		link := filepath.Join(dir, "log")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		var r recorder
+		var stderr bytes.Buffer
+		code := serve(t.Context(), testPython, dir, nil, nil, r.run, &stderr)
+		if want := "divbast-bazarr: " + link + " cannot be written by uid "; code != 1 || r.calls != 0 || !strings.HasPrefix(stderr.String(), want) {
+			t.Errorf("serve() with log/ linked to a read-only folder = %d, %d starts, %q; want 1, none, a line starting %q", code, r.calls, stderr.String(), want)
+		}
+	})
+}
