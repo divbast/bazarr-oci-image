@@ -421,13 +421,62 @@ COPY --from=app /app /app
 RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app \
     && /app/venv/bin/python -I -c 'import sys; assert sys.prefix != sys.base_prefix, "not a venv"; print(sys.executable)' >/python-path
 
-# A native tool the app runs, as SABnzbd's unrar and 7zz, goes in a stage
-# of its own here, FROM toolchain: from its source, held to a sha256 or a
-# commit, linked to the runtime's libraries, hardened, and checked with
-# SABnzbd's check-elf. No image scan can see such a binary, so the app
-# also writes an SBOM of it, in a stage of its own, from the same ARGs,
-# and names the file in the io.github.divbast.scan.sboms label below,
-# which divbast/ci's scan reads.
+# The native tools the app runs, unrar, FFmpeg and MediaInfo, come from
+# divbast/native-tools' carriers, each named by tag and digest so Renovate
+# moves the digest, and verified by ci's divbast-verify-images before the
+# build. Each carrier holds an SBOM of what its tool was built from. No
+# image scan sees these binaries, so the app declares them: this stage
+# appends each carrier's components, as the carrier wrote them, to an SBOM
+# of its own, adding only a path property, where the tool sits in the
+# image. The label below names the file, which divbast/ci's scan reads. A
+# carrier that stops listing a tool, or lists a component with neither a
+# cpe nor a purl, fails the build here.
+FROM toolchain AS sbom
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN install -d /out \
+    && python3 - >/out/sbom.cdx.json <<'EOF'
+import json, sys
+
+# Where each carrier's tools sit in the image. MediaInfoLib, ZenLib and the
+# code MediaInfoLib bundles are in both mediainfo and libmediainfo.so.0.
+bin_dir = "/usr/local/bin/"
+lib = "/usr/local/mediainfo/lib/libmediainfo.so.0"
+carriers = {
+    "unrar": {"unrar": [bin_dir + "unrar"]},
+    "ffmpeg": {"ffmpeg": [bin_dir + "ffmpeg", bin_dir + "ffprobe"]},
+    "mediainfo": {"mediainfo": [bin_dir + "mediainfo"]},
+}
+in_both = [bin_dir + "mediainfo", lib]
+# Each must be in the SBOM, with the version its carrier gave it.
+expected = {"unrar", "ffmpeg", "mediainfo", "MediaInfoLib", "ZenLib"}
+
+components = []
+for carrier, paths in carriers.items():
+    with open(f"/tmp/sbom/{carrier}.cdx.json") as f:
+        doc = json.load(f)
+    for c in doc["components"]:
+        name = c["name"]
+        if not (c.get("cpe") or c.get("purl")):
+            sys.exit(f"ERROR: {carrier}'s component {name} has no cpe or purl")
+        where = paths.get(name, in_both if carrier == "mediainfo" else None)
+        if where is None:
+            sys.exit(f"ERROR: {carrier}'s component {name} has no path in the image")
+        c.setdefault("properties", []).extend({"name": "path", "value": p} for p in where)
+        components.append(c)
+missing = expected - {c["name"] for c in components}
+if missing:
+    sys.exit("ERROR: the carriers' SBOMs lack " + ", ".join(sorted(missing)))
+json.dump({
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.6",
+    "version": 1,
+    "components": components,
+}, sys.stdout, indent=2)
+print()
+EOF
 
 # The image's own command: PID 1 around Bazarr's launcher, and the
 # HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
@@ -459,6 +508,17 @@ COPY --from=runtimelibs /out /
 COPY --from=deps /app /app
 COPY --from=app /package_info /package_info
 COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr
+# unrar, FFmpeg and MediaInfo from divbast/native-tools, with the licence
+# notices each carrier ships. MediaInfo's library is for Python's ctypes:
+# Bazarr's knowit loads it from /usr/local/mediainfo/lib.
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /lib/ /usr/local/mediainfo/lib/
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 /doc/ffmpeg /usr/local/share/doc/ffmpeg
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /doc/mediainfo /usr/local/share/doc/mediainfo
+COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
 
 # UTF-8 for the app; no .pyc written at run time, on a read-only root,
 # which the build compiled already; and each log line to the engine as it
@@ -469,12 +529,14 @@ ENV LC_ALL=C.UTF-8 \
 
 # An app adds the licences of everything it ships beyond its base: its
 # own, its upstream's, and each Python package's, which its dist-info
-# names; and, when it writes one, the io.github.divbast.scan.sboms label.
+# names, and the tools' under /usr/local/share/doc; and the
+# io.github.divbast.scan.sboms label, which ci's scan reads.
 LABEL org.opencontainers.image.source="https://github.com/divbast/bazarr-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/bazarr-oci-image" \
     org.opencontainers.image.title="Bazarr" \
     org.opencontainers.image.version="${BAZARR_VERSION}" \
-    org.opencontainers.image.licenses="GPL-3.0-only"
+    org.opencontainers.image.licenses="GPL-3.0-only" \
+    io.github.divbast.scan.sboms="/usr/local/share/divbast/sbom.cdx.json"
 
 EXPOSE 8080
 # Exec form: the shell form would need /bin/sh, which the image lacks.
