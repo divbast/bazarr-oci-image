@@ -1,7 +1,7 @@
-<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee> -->
 
-# oci-image-template
+# bazarr
 
 A minimal working divbast app: one page, served by a stdlib Go server, in
 an image that runs at zero Linux capabilities, with no new privileges, on a
@@ -26,7 +26,7 @@ no image to pull. [Publishing](#publishing) says how.
 
 ## Base
 
-The image is one static Go binary, `/usr/local/bin/template`, on
+The image is one static Go binary, `/usr/local/bin/divbast-bazarr`, on
 [distroless](https://github.com/GoogleContainerTools/distroless)'s
 `static-debian13`, which holds nothing else but CA certificates, time zones
 and the `nonroot` user. The binary is built in a `golang` stage, at the
@@ -86,16 +86,16 @@ Nothing in the image opens a connection out.
 
 There is no published image, so build one first, with Podman to match the
 command below: `just setup`, then `ENGINE=podman just build`, which tags it
-`localhost/oci-image-template:dev`.
+`localhost/bazarr:dev`.
 
 ```bash
-podman run -d --name oci-image-template \
+podman run -d --name bazarr \
   --cap-drop ALL --read-only --read-only-tmpfs=false \
   --security-opt no-new-privileges \
   --user 65532:65532 \
   --tmpfs /tmp:size=16m,noexec,nosuid,nodev \
   -p 8080:8080 \
-  localhost/oci-image-template:dev
+  localhost/bazarr:dev
 ```
 
 `--read-only-tmpfs=false` is Podman's alone: without it, Podman mounts
@@ -124,13 +124,13 @@ and [#18904](https://github.com/containers/podman/issues/18904) track it. A
 Podman user passes it explicitly:
 
 ```bash
-podman run -d --health-cmd '["/usr/local/bin/template","health"]' localhost/oci-image-template:dev
+podman run -d --health-cmd '["/usr/local/bin/divbast-bazarr","health"]' localhost/bazarr:dev
 ```
 
 Under a Quadlet, the equivalent is:
 
 ```
-HealthCmd=["/usr/local/bin/template","health"]
+HealthCmd=["/usr/local/bin/divbast-bazarr","health"]
 ```
 
 The array above has no leading `"CMD"` on purpose: Podman before 5.8.0
@@ -139,7 +139,7 @@ omitting it is what makes the check work across versions.
 
 | | |
 |---|---|
-| `/usr/local/bin/template health` | The in-container probe `HEALTHCHECK` runs. Asserts `/healthz` is 200 **and** `GET /` on 8080 answers exactly the page. Prints nothing when healthy; otherwise one line, `<check>: <reason>`, for each half that failed, and exits 1 |
+| `/usr/local/bin/divbast-bazarr health` | The in-container probe `HEALTHCHECK` runs. Asserts `/healthz` is 200 **and** `GET /` on 8080 answers exactly the page. Prints nothing when healthy; otherwise one line, `<check>: <reason>`, for each half that failed, and exits 1 |
 | `http://127.0.0.1:8081/healthz` | 200 `ok` while the server runs |
 
 `/healthz` never goes through 8080's routes, so only the page's exact
@@ -223,21 +223,21 @@ are:
   move by pull requests of their own.
 
 Renovate merges its own pull requests once every check on one has passed,
-while the repository variable `OCI_IMAGE_TEMPLATE_AUTOMERGE` is `enabled`.
+while the repository variable `BAZARR_AUTOMERGE` is `enabled`.
 Three kinds first wait for someone to approve them on the Dependency
 Dashboard: a new major version of divbast/ci, a raise of `go.mod`'s `go`
 line, and a .NET major. Any other value of the variable, or none, stops
 merging from the next run, and Renovate goes on opening and rebasing pull
 requests for a person to merge:
 
-    gh variable set OCI_IMAGE_TEMPLATE_AUTOMERGE --body disabled
+    gh variable set BAZARR_AUTOMERGE --body disabled
 
 After a merge it rebases every open update the merge left behind, so each
 is tested again against the new `main` before it merges. It merges with a
 squash, which GitHub signs, because `main` accepts only signed commits.
 
 The App, the `renovate` environment holding its key,
-`OCI_IMAGE_TEMPLATE_AUTOMERGE` and this repository's rulesets are all
+`BAZARR_AUTOMERGE` and this repository's rulesets are all
 managed from [divbast/infra](https://github.com/divbast/infra).
 
 ## Making a new app
@@ -413,7 +413,7 @@ renamed for you. Then, in this order:
    daily slot, then the stall check. Update the comments that give the
    times in Melbourne, and the neighbours' times.
 3. **The kill switch.** In `renovate.yml`, replace
-   `OCI_IMAGE_TEMPLATE_AUTOMERGE`, in the job and in the comment above it,
+   `BAZARR_AUTOMERGE`, in the job and in the comment above it,
    with the variable the app's entry in divbast/infra names, such as
    `LIBRESPEED_AUTOMERGE`. Do the same in this README and `CLAUDE.md`.
 4. **The upstream pin.** Pin what the app is built from in the
@@ -567,11 +567,5 @@ and how to pass it.
 ## AI/LLM Disclosure
 
 This project was developed with significant LLM involvement. Each git commit contains an `Assisted-by:` tag detailing the particular model/tool used.
-
-## Licence
-
-Copyright 2026 Aryan Ameri.
-
-[BSD-2-Clause](LICENSES/BSD-2-Clause.txt)
 
 This project is [REUSE](https://reuse.software/) compliant.

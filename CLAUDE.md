@@ -1,7 +1,7 @@
-<!-- SPDX-License-Identifier: BSD-2-Clause -->
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee> -->
 
-# oci-image-template
+# bazarr
 
 A minimal working divbast app: one page served by a stdlib Go server, in a
 container image that runs at zero Linux capabilities, with no new
@@ -74,15 +74,15 @@ breaking change.
 | Volume | **none** |
 | Outbound network | **none** |
 | Shell, package manager | **none** |
-| Processes | **one**, the app as PID 1: `template serve` |
-| Healthy | the shipped probe, `template health`: `/healthz` **200** and loopback `GET /` **exactly** `Hello from oci-image-template` |
+| Processes | **one**, the app as PID 1: `/app/venv/bin/python -OO /app/bazarr/server.py` |
+| Healthy | the shipped probe, `divbast-bazarr health`: `/healthz` **200** and loopback `GET /` **exactly** `Hello from oci-image-template` |
 | Engine healthcheck | Docker runs it automatically. **Podman does not** — pass `--health-cmd` yourself |
 
 - **Podman never sees this image's `HEALTHCHECK`.** Its `libimage` reads a
   healthcheck only from a Docker-media-type manifest; divbast images publish
   as an OCI index, so Podman's OCI inspection branch never reaches the
   config's healthcheck field — no version of Podman does. Give Podman users
-  `--health-cmd '["/usr/local/bin/template","health"]'`
+  `--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'`
   (a Quadlet's `HealthCmd=` takes the same value) — no leading `"CMD"`,
   because Podman before 5.8.0 re-splits such an array into one token instead
   of running it. Tracked upstream as podman/podman#25454 and #18904. The
@@ -133,7 +133,7 @@ breaking change.
   main, since GitHub re-runs no checks when a base moves and a green check
   on a stale base proves nothing. **It merges its own PRs** once every
   check passes, with a squash, while the repository variable
-  `OCI_IMAGE_TEMPLATE_AUTOMERGE` is `enabled`; any other value stops
+  `BAZARR_AUTOMERGE` is `enabled`; any other value stops
   merging from the next run. A new major of divbast/ci, a raise of
   `go.mod`'s `go` line, and a .NET major wait for approval on the
   Dependency Dashboard first. **A merge never publishes.** `build.yml`'s
@@ -252,7 +252,7 @@ bullet says otherwise:
   sets no `WORKDIR`
 - **One port, 8080, with health beside the page.** The apphost is PID 1
   and the one listener, with .NET's diagnostics socket off. An upstream
-  .NET app cannot host a probe subcommand, so the probe, `divbast-template`,
+  .NET app cannot host a probe subcommand, so the probe, `divbast-bazarr`,
   is a static Go binary of its own, on the standard library, which the
   `HEALTHCHECK` runs. The contract has no health port: `HealthPort` 0, and
   `HealthPath` the app's own health endpoint, here `/healthz`, and
@@ -341,7 +341,7 @@ Once in place, these hold of it, and of SABnzbd:
   `-OO` with bytecode that needs no timestamps
 - **One port, 8080, with health beside the page.** The app is PID 1 on
   the runtime's Python. It cannot host a probe subcommand, so the probe,
-  `divbast-template`, is a static Go binary of its own, which the
+  `divbast-bazarr`, is a static Go binary of its own, which the
   `HEALTHCHECK` runs: `HealthPort` 0 and `HealthPath` `/healthz`
 - **What a Bazarr- or Calibre-shaped app adds** goes where the
   Containerfile's comments say: a frontend stage on DHI's node image, as
@@ -388,7 +388,7 @@ Once in place, these hold of it, and of SABnzbd:
   manager and rule there
 - **divbast/infra** holds the org's settings, this repository's rulesets
   and its template flag, the `divbast-renovate` App, the `renovate`
-  environment and `OCI_IMAGE_TEMPLATE_AUTOMERGE`
+  environment and `BAZARR_AUTOMERGE`
 
 ## Key commands
 
@@ -403,7 +403,7 @@ Once in place, these hold of it, and of SABnzbd:
   `just build` wrote, under `ENGINE` (docker unless it says podman),
   through `divbast-testcount`, which fails the run unless a test passed and
   none failed or skipped. `just IMAGE=… acceptance` tests another image.
-  `ENGINE=docker IMAGE=localhost/oci-image-template:dev mise exec -- go test
+  `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test
   -run TestServes ./test/acceptance/` runs one test
 - `just test` — build, then the acceptance suite
 - `just lint` — pinact, zizmor, actionlint, ShellCheck and shfmt, the Go
@@ -491,7 +491,7 @@ Once in place, these hold of it, and of SABnzbd:
   GitHub not answering fails the scan rather than waving it through. A
   local `just scan` never asks GitHub, so a refusal there is advisory,
   with a warning that only CI can tell what it means
-- REUSE-compliant SPDX headers on every file; licence is **BSD-2-Clause**.
+- REUSE-compliant SPDX headers on every file; licence is **GPL-3.0-only**.
   The image's licences label names only that, because the image ships
   nothing else of its own; an app that ships an upstream's files adds the
   upstream's licence to the label, and leaves which file carries which
