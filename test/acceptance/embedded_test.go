@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -364,4 +365,99 @@ func TestExtractEmbedded(t *testing.T) {
 	path := beside("es", "srt")
 	got := subtitleTexts(waitFile(tb, l.bazarr, path))
 	harness.Equal(checks, "Bazarr writes the movie's mov_text track to "+path+", every cue as it was", strings.Join(cueTexts(cues, "es"), "\n"), strings.Join(got, "\n"))
+}
+
+// firstAnalysesCode is Python that sets up a fresh process as Bazarr's
+// child is when Sonarr's and Radarr's syncs start together: Bazarr's own
+// app/libs.py first, so knowit is Bazarr's bundled copy, then two threads
+// that start at once and each run the process's first knowit analysis,
+// with the ffprobe provider, as Bazarr's video_analyzer does, one on the
+// episode's MKV and one on the movie's MP4. It prints "ok", or the last
+// error line of what failed, for each, on one line.
+const firstAnalysesCode = `import runpy, sys, threading
+runpy.run_path("/app/bazarr/app/libs.py")
+from knowit.api import know
+barrier = threading.Barrier(2)
+got = {}
+def analyse(path):
+    barrier.wait()
+    try:
+        know(video_path=path, context={"provider": "ffmpeg", "ffmpeg": "/usr/local/bin/ffprobe"})
+        got[path] = "ok"
+    except Exception as e:
+        errors = [l.strip() for l in str(e).splitlines() if "Error" in l]
+        got[path] = errors[-1][:200] if errors else type(e).__name__
+threads = [threading.Thread(target=analyse, args=(p,)) for p in sys.argv[1:]]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+print(" | ".join(got[p] for p in sys.argv[1:]))
+`
+
+// manyStartsCode is Python that runs firstAnalysesCode in sys.argv[1]
+// fresh processes, sys.argv[2] at a time, on the files after them, and
+// prints, as JSON, how many came back with both analyses "ok", and each
+// other answer with how often it came.
+const manyStartsCode = `import collections, concurrent.futures, json, subprocess, sys
+runs, parallel, code, files = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+def one(_):
+    r = subprocess.run([sys.executable, "-I", "-c", code] + files, capture_output=True, text=True, timeout=120)
+    return r.stdout.strip() or "exit %d: %s" % (r.returncode, (r.stderr.strip().splitlines() or [""])[-1][:200])
+with concurrent.futures.ThreadPoolExecutor(parallel) as pool:
+    answers = collections.Counter(pool.map(one, range(runs)))
+ok = answers.pop(" | ".join(["ok"] * len(files)), 0)
+print(json.dumps({"ok": ok, "failed": dict(answers)}))
+`
+
+// concurrentStarts is how many fresh processes TestConcurrentFirstAnalyses
+// starts, and startsAtOnce how many of them run at a time.
+const (
+	concurrentStarts = 100
+	startsAtOnce     = 4
+)
+
+// TestConcurrentFirstAnalyses runs, in the image's Python under the
+// contract, concurrentStarts fresh processes that each start two first
+// knowit analyses at once (see firstAnalysesCode), as Bazarr's child does
+// when its Sonarr and Radarr syncs start together, and requires every
+// analysis to succeed. knowit's MediaInfo provider reads the library's
+// version when it is set up, and MediaInfoLib answers a query with no
+// handle in one buffer it shares, outside its lock: two threads asking at
+// once could read each other's half-written answer, and one analysis
+// failed, with ctypes' ValueError, in about one start in twenty, leaving
+// that file with no embedded subtitles in Bazarr.
+// build/patches/knowit-version.patch asks through a handle of the
+// caller's own.
+func TestConcurrentFirstAnalyses(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	abs, err := filepath.Abs(fixturesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.Run(t.Context(), t, &harness.RunSpec{
+		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
+		Mounts:     []harness.Mount{{Source: abs, Target: mediaDir, ReadOnly: true}},
+		Entrypoint: []string{venvPython},
+		Args: []string{
+			"-I", "-c", manyStartsCode, strconv.Itoa(concurrentStarts), strconv.Itoa(startsAtOnce),
+			firstAnalysesCode, episodeFile, movieFile,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != 0 {
+		t.Fatalf("the venv's Python exits %d: %s", res.Code, harness.Clip(string(res.Stderr)))
+	}
+	var got struct {
+		OK     int            `json:"ok"`
+		Failed map[string]int `json:"failed"`
+	}
+	if err = json.Unmarshal(res.Stdout, &got); err != nil {
+		t.Fatalf("the output is no JSON: %v: %s", err, res.Stdout)
+	}
+	harness.Equal(harness.NewChecks(t), fmt.Sprintf("all %d starts analyse both files", concurrentStarts),
+		fmt.Sprintf("%d ok, failed: map[]", concurrentStarts), fmt.Sprintf("%d ok, failed: %v", got.OK, got.Failed))
 }

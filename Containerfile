@@ -244,20 +244,26 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
-# Two changes to Bazarr's own code, each a patch in build/patches that
-# says why. main-wait.patch: bazarr/main.py waits, 5 s at most, for the
-# request thread that shuts Bazarr down or restarts it, so that the thread
-# writes its stop or restart file before the process ends. stop-jobs.patch:
-# on SIGINT, app/server.py stops the scheduler and the job queue's pending
-# jobs, and waits, 2 s at most, for running jobs to end before the
-# database closes. Each is applied only where it fits exactly: for the
-# first, start() still the file's last line and waitress's request threads
-# still named waitress-N; for the second, the job queue still running each
-# job in a thread whose target is its _run_job, behind _queue_lock, with
-# its pending and running jobs in deques, and the scheduler still an
-# aps_scheduler with get_running_tasks; and for both, every line of the
-# patch's context as it was.
-COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
+# Three changes, each a patch in build/patches that says why: two to
+# Bazarr's own code, and one to a bundled library's code. main-wait.patch:
+# bazarr/main.py waits, 5 s at most, for the request thread that shuts
+# Bazarr down or restarts it, so that the thread writes its stop or
+# restart file before the process ends. stop-jobs.patch: on SIGINT,
+# app/server.py stops the scheduler and the job queue's pending jobs, and
+# waits, 2 s at most, for running jobs to end before the database closes.
+# knowit-version.patch: knowit, which Bazarr vendors in libs/, reads
+# MediaInfoLib's version through a handle of its own, not through the
+# buffer MediaInfoLib shares between threads. Each is applied only where it
+# fits exactly: for the first, start() still the file's last line and
+# waitress's request threads still named waitress-N; for the second, the
+# job queue still running each job in a thread whose target is its
+# _run_job, behind _queue_lock, with its pending and running jobs in
+# deques, and the scheduler still an aps_scheduler with get_running_tasks;
+# for the third, knowit still taking the handle from pymediainfo's
+# _get_library and asking for the version with no handle, and pymediainfo
+# still giving each caller a handle from MediaInfo_New; and for all three,
+# every line of the patch's context as it was.
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         && grep -qF 'name=f"waitress-{thread_no}"' libs/waitress/task.py \
@@ -275,8 +281,16 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue and jobs_running_queue deques, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
         exit 1; \
     fi \
+    && if ! { grep -qF 'lib, handle, lib_version_str, lib_version = MediaInfo._get_library(candidate)' libs/knowit/providers/mediainfo.py \
+        && grep -qF 'version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, "Info_Version", ""))' libs/knowit/providers/mediainfo.py \
+        && grep -qF 'handle = lib.MediaInfo_New()' libs/pymediainfo/__init__.py \
+        && git apply --check /tmp/patches/knowit-version.patch; }; then \
+        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must take the handle from MediaInfo._get_library and ask for the version with MediaInfo_Option(None, ...), and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
+        exit 1; \
+    fi \
     && git apply /tmp/patches/main-wait.patch \
     && git apply /tmp/patches/stop-jobs.patch \
+    && git apply /tmp/patches/knowit-version.patch \
     && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \
@@ -521,7 +535,7 @@ RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-ha
 FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
-COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch /tmp/patches/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:d021e900d2f9726aee7db71611393ed2e48afa968f458b2e0b1cca2440ff30ca /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:0fe1681bfdf2614f464d655eff69337185fd41c374cf38b38fee0fd2aa453b92 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
@@ -560,12 +574,14 @@ missing = expected - {c["name"] for c in components}
 if missing:
     sys.exit("ERROR: the carriers' SBOMs lack " + ", ".join(sorted(missing)))
 
-# Bazarr itself: the commit it is built from, and the two changes made to
-# its code, build/patches/main-wait.patch and stop-jobs.patch, each whole,
-# in the order the build applies them, as its pedigree.
+# Bazarr itself: the commit it is built from, and the three changes made
+# to what it ships, build/patches/main-wait.patch, stop-jobs.patch and
+# knowit-version.patch, each whole, in the order the build applies them,
+# as its pedigree. The third is to its bundled knowit, which upstream ships
+# in Bazarr's own tree, libs/, and so is Bazarr's pedigree too.
 version, commit = os.environ["BAZARR_VERSION"], os.environ["BAZARR_COMMIT"]
 patches = []
-for name in ("main-wait.patch", "stop-jobs.patch"):
+for name in ("main-wait.patch", "stop-jobs.patch", "knowit-version.patch"):
     with open("/tmp/patches/" + name) as f:
         patches.append({"type": "unofficial", "diff": {"text": {"contentType": "text/x-diff", "content": f.read()}}})
 components.insert(0, {
