@@ -19,7 +19,7 @@ ninja==1.13.2 \
     --hash=sha256:65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c \
     --hash=sha256:d775a5e43e9088f507a6250d57fcf5678eb31268c545feb5064ffeee33735622
 
-# pins.txt: builds numpy from source, for meson-python and pyproject-metadata
+# pins.txt: builds numpy from source, for meson-python and pyproject-metadata; and build/replace_libs.py reads the vendored packages' versions with it
 packaging==26.4 \
     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
 

@@ -290,7 +290,7 @@ COPY --from=frontend /src/frontend/build /app/frontend/build
 # three retries, 10s, 30s and 90s apart, so one dropped connection does
 # not cost the daily slot.
 FROM toolchain AS deps
-COPY python/files.txt python/requirements.lock python/build.lock /src/python/
+COPY python/files.txt python/requirements.lock python/build.lock python/vendored.lock /src/python/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN retry() { \
         for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
@@ -364,6 +364,21 @@ RUN --network=none export PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_
         -C zlib=enable -C jpeg=enable -C jpeg2000=enable -C tiff=enable -C webp=enable -C avif=enable \
         -C freetype=enable -C raqm=enable -C raqm=vendor -C lcms=enable -C xcb=disable \
     && rm /tmp/others.lock /tmp/numpy.lock
+# The releases vendored.lock pins, which replace upstream's own copies in
+# Bazarr's libs/ further down, as wheels of their own: each pure wheel as
+# PyPI serves it, and each source release built here. Every one must be
+# pure Python, as libs/ is: msgpack's source release builds its C
+# extension unless MSGPACK_PUREPYTHON is set, and with it set, builds
+# none, so msgpack runs its own pure-Python fallback, as upstream's copy
+# does.
+RUN --network=none shopt -s nullglob \
+    && if grep -Eq '^[A-Za-z0-9]' /src/python/vendored.lock; then \
+        MSGPACK_PUREPYTHON=1 /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation \
+            --check-build-dependencies --require-hashes -r /src/python/vendored.lock -w /vendored; \
+    fi \
+    && for whl in /vendored/*.whl; do \
+        if [[ "${whl}" != *-none-any.whl ]]; then echo "ERROR: ${whl} is not pure Python" >&2; exit 1; fi; \
+    done
 # The app's venv, at the path it has in the runtime, with no pip of its
 # own: every wheel installed into it by the build venv's pip, then pip's
 # own check that each package's requirements are met there. setuptools is
@@ -418,6 +433,40 @@ sys.exit("ERROR: Pillow was built without " + ", ".join(missing)) if missing els
 # probe stage to build into divbast-bazarr, which runs Bazarr's launcher
 # with it.
 COPY --from=app /app /app
+# Then each of those releases over upstream's copy in libs/, which Bazarr
+# puts in front of sys.path, so its copies are the ones that run: the
+# releases that fix the advisories the scan reports in the copies Bazarr
+# ships, and everything else in libs/ and custom_libs/ as upstream ships
+# it. First replace_libs.py's own test, test_replace_libs.py, runs it
+# against fixtures, each way it must fail included, so a check that stops
+# working fails the build. Then pip installs the releases into a folder of
+# their own, with no bytecode, which the step below compiles, and the
+# direct_url.json pip writes in each .dist-info, naming the wheel's path
+# here, goes, with its RECORD line, so each matches the release PyPI
+# serves; replace_libs.py then removes each old copy, its files and its
+# .dist-info, and copies the new one in. It fails
+# the build when upstream's copy is already as new as the pin, which then
+# helps nothing and goes; and unless libs/ then holds each at its pin
+# alone, with no file of the old copy left, and every requirement the
+# packages in libs/ make of it met. libs/ must still hold nothing
+# compiled.
+COPY build/check-libs.sh /usr/local/bin/check-libs
+COPY build/replace_libs.py build/test_replace_libs.py /usr/local/lib/replace-libs/
+RUN --network=none /opt/build/bin/python -I /usr/local/lib/replace-libs/test_replace_libs.py
+RUN --network=none shopt -s nullglob \
+    && wheels=(/vendored/*.whl) \
+    && if ((${#wheels[@]})); then \
+        /opt/build/bin/pip install --no-index --no-deps --no-compile --target /tmp/vendored "${wheels[@]}"; \
+    else \
+        install -d /tmp/vendored; \
+    fi \
+    && for info in /tmp/vendored/*.dist-info; do \
+        rm -f "${info}/direct_url.json"; \
+        sed -i '/\.dist-info\/direct_url\.json,/d' "${info}/RECORD"; \
+    done \
+    && /opt/build/bin/python -I /usr/local/lib/replace-libs/replace_libs.py /app/libs /tmp/vendored /src/python/vendored.lock \
+    && check-libs /app \
+    && rm -rf /tmp/vendored
 RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app \
     && /app/venv/bin/python -I -c 'import sys; assert sys.prefix != sys.base_prefix, "not a venv"; print(sys.executable)' >/python-path
 

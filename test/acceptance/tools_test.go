@@ -33,6 +33,47 @@ func TestToolsOnPath(t *testing.T) {
 	checks.True("nothing on stderr", len(res.Stderr) == 0, string(res.Stderr))
 }
 
+// TestToolsInPlace checks, as the image's user, uid 65532, that each of
+// the four programs is at its path in /usr/local/bin and runnable there,
+// ffprobe beside ffmpeg, and that the licence notices each carrier ships,
+// in /usr/local/share/doc/unrar, ffmpeg and mediainfo, are there and every
+// file in them readable, so the image carries each tool's notice.
+func TestToolsInPlace(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	const code = `import os
+print("uid", os.getuid())
+for tool in ("ffmpeg", "ffprobe", "unrar", "mediainfo"):
+    path = "/usr/local/bin/" + tool
+    print(path, os.path.isfile(path) and os.access(path, os.X_OK))
+for tool in ("unrar", "ffmpeg", "mediainfo"):
+    doc = "/usr/local/share/doc/" + tool
+    unreadable = []
+    files = [os.path.join(d, f) for d, _, names in os.walk(doc, onerror=lambda e: unreadable.append(e.filename)) for f in names]
+    for f in files:
+        try:
+            with open(f, "rb") as fh:
+                fh.read(1)
+        except OSError:
+            unreadable.append(f)
+    print(doc, os.path.isdir(doc) and os.access(doc, os.R_OK | os.X_OK), len(files) > 0, unreadable)
+`
+	res, err := e.Run(t.Context(), t, &harness.RunSpec{
+		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
+		Entrypoint: []string{venvPython}, Args: []string{"-c", code},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := harness.NewChecks(t)
+	harness.Equal(checks, "the venv's Python exits 0", 0, res.Code)
+	harness.Equal(checks, "each program runnable at its path, and each notice readable, by uid 65532", "uid 65532\n"+
+		"/usr/local/bin/ffmpeg True\n/usr/local/bin/ffprobe True\n/usr/local/bin/unrar True\n/usr/local/bin/mediainfo True\n"+
+		"/usr/local/share/doc/unrar True True []\n/usr/local/share/doc/ffmpeg True True []\n/usr/local/share/doc/mediainfo True True []\n",
+		string(res.Stdout))
+	checks.True("nothing on stderr", len(res.Stderr) == 0, string(res.Stderr))
+}
+
 // TestToolsRun runs each tool as Bazarr does, under the contract's
 // confinement: the programs print their versions, and MediaInfoLib loads
 // through ctypes from the directory knowit looks in, so a library a tool

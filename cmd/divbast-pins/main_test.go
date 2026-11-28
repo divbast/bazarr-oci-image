@@ -87,6 +87,8 @@ func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 	// and asks for more only of an extra
 	requires := map[string][]string{
 		"/pypi/six/1.17.0/json": {`cryptography<51,>=40; python_version >= "3.10"`, `cryptography<50; extra == "old"`},
+		// A vendored replacement bounds another, in their own environment
+		"/pypi/urllib3/2.8.0/json": {"certifi<2027", `brotli>=1.2.0; extra == "brotli"`},
 	}
 	pypi := map[string][]map[string]any{
 		"/pypi/six/1.17.0/json":          release("six-1.17.0-py2.py3-none-any.whl", "six-1.17.0.tar.gz"),
@@ -95,6 +97,9 @@ func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 		"/pypi/setuptools/82.0.1/json":   release("setuptools-82.0.1-py3-none-any.whl", "setuptools-82.0.1.tar.gz"),
 		"/pypi/pillow/13.0.0/json":       release("pillow-13.0.0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", "pillow-13.0.0.tar.gz"),
 		"/pypi/psycopg2/2.9.13/json":     release("psycopg2-2.9.13.tar.gz"),
+		"/pypi/urllib3/2.8.0/json":       release("urllib3-2.8.0-py3-none-any.whl", "urllib3-2.8.0.tar.gz"),
+		"/pypi/certifi/2026.11.20/json":  release("certifi-2026.11.20-py3-none-any.whl", "certifi-2026.11.20.tar.gz"),
+		"/pypi/msgpack/1.2.4/json":       release("msgpack-1.2.4-cp315-cp315-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "msgpack-1.2.4.tar.gz"),
 	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -150,9 +155,10 @@ func runIn(t *testing.T, src pins.Sources, dir string, args ...string) (code int
 	return code, out.String(), errs.String()
 }
 
-// checkLocks holds the three files generate wrote in dir to the
-// requirements above, merged with pinsTxt.
-func checkLocks(t *testing.T, dir string) {
+// checkLocks holds the files generate wrote in dir to the requirements
+// above, merged with pinsTxt, with the files of vendored, the vendored
+// replacements' files, in files.txt beside theirs, and their bounds.
+func checkLocks(t *testing.T, dir string, vendored ...string) {
 	t.Helper()
 	lock := read(t, dir, "python/requirements.lock")
 	for _, want := range []string{"--no-binary cryptography,ujson\n", "six==1.17.0 \\\n", "cryptography==50.0.2 \\\n", "ujson==6.0.0 \\\n"} {
@@ -168,14 +174,14 @@ func checkLocks(t *testing.T, dir string) {
 	}
 	// Every file either lock lets pip take, by its sha256 and URL, and no other
 	files := read(t, dir, "python/files.txt")
-	for _, f := range []string{"six-1.17.0-py2.py3-none-any.whl", "ujson-6.0.0.tar.gz", "cryptography-50.0.2.tar.gz", "setuptools-82.0.1-py3-none-any.whl"} {
+	for _, f := range append([]string{"six-1.17.0-py2.py3-none-any.whl", "ujson-6.0.0.tar.gz", "cryptography-50.0.2.tar.gz", "setuptools-82.0.1-py3-none-any.whl"}, vendored...) {
 		h := sha256.Sum256([]byte(f))
 		if want := hex.EncodeToString(h[:]) + " https://files.example/" + f + "\n"; !strings.Contains(files, want) {
 			t.Errorf("files.txt =\n%s\nwant it to hold %q", files, want)
 		}
 	}
-	if n := strings.Count(files, " https://"); n != 4 {
-		t.Errorf("files.txt names %d files, want the 4 the locks take", n)
+	if n := strings.Count(files, " https://"); n != 4+len(vendored) {
+		t.Errorf("files.txt names %d files, want the %d the locks take", n, 4+len(vendored))
 	}
 	bounds := read(t, dir, "python/renovate-bounds.json")
 	for _, want := range []string{
@@ -187,8 +193,8 @@ func checkLocks(t *testing.T, dir string) {
 			t.Errorf("renovate-bounds.json =\n%s\nwant it to hold %s", bounds, want)
 		}
 	}
-	if n := strings.Count(bounds, `"allowedVersions"`); n != 1 {
-		t.Errorf("renovate-bounds.json holds %d rules; want cryptography's alone", n)
+	if n := strings.Count(bounds, `"allowedVersions"`); n != 1+min(len(vendored), 1) {
+		t.Errorf("renovate-bounds.json holds %d rules; want cryptography's, and certifi's with the vendored replacements", n)
 	}
 	if got := read(t, dir, "Containerfile"); got != containerfile {
 		t.Error("the Containerfile changed, which the tool only reads")
@@ -381,6 +387,68 @@ func TestYankedUpstreamPin(t *testing.T) {
 	src, _ = servers(t, "cryptography")
 	if code, _, errs = runIn(t, src, repo(t, requirements)); code != 1 || !strings.Contains(errs, "cryptography 50.0.2 is yanked") {
 		t.Errorf("run() with pins.txt's cryptography yanked = %d, stderr %q; want 1, naming it", code, errs)
+	}
+}
+
+// TestVendoredLock is pins.txt replacing copies of packages upstream
+// carries in its own tree, as Bazarr's libs/: vendored.lock holds them,
+// each by the sha256 of its pure wheel, or of its source release for one
+// with C code, files.txt lists their files beside the other locks', and
+// requirements.lock, the image's own packages, holds none of them. What
+// one asks of another bounds it, as in any lock.
+func TestVendoredLock(t *testing.T) {
+	t.Parallel()
+	src, _ := servers(t)
+	dir := repo(t, requirements)
+	vendored := pinsTxt + `
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports
+urllib3==2.8.0
+
+# replaces upstream's vendored copy, which urllib3 asks for
+certifi==2026.11.20
+
+# replaces upstream's vendored copy, built as pure Python
+msgpack==1.2.4
+`
+	if err := os.WriteFile(filepath.Join(dir, "python", "pins.txt"), []byte(vendored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := runIn(t, src, dir); code != 0 {
+		t.Fatalf("generate = %d; stderr: %s", code, errs)
+	}
+	sum := func(f string) string {
+		h := sha256.Sum256([]byte(f))
+		return hex.EncodeToString(h[:])
+	}
+	lock := read(t, dir, "python/vendored.lock")
+	for _, want := range []string{
+		"# Generated by go run ./cmd/divbast-pins from python/pins.txt: the releases that replace\n" +
+			"# upstream's vendored copies of these packages, which the build installs over them.\n" +
+			"# Do not edit it: change the pins, then run go run ./cmd/divbast-pins again.\n" +
+			"--no-binary msgpack\n",
+		"# pins.txt: replaces upstream's vendored copy, which urllib3 asks for\ncertifi==2026.11.20 \\\n    --hash=sha256:" + sum("certifi-2026.11.20-py3-none-any.whl") + "\n",
+		"# pins.txt: replaces upstream's vendored copy, built as pure Python; built from source\nmsgpack==1.2.4 \\\n    --hash=sha256:" + sum("msgpack-1.2.4.tar.gz") + "\n",
+		"urllib3==2.8.0 \\\n    --hash=sha256:" + sum("urllib3-2.8.0-py3-none-any.whl") + "\n",
+	} {
+		if !strings.Contains(lock, want) {
+			t.Errorf("vendored.lock =\n%s\nwant it to hold %q", lock, want)
+		}
+	}
+	checkLocks(t, dir, "certifi-2026.11.20-py3-none-any.whl", "msgpack-1.2.4.tar.gz", "urllib3-2.8.0-py3-none-any.whl")
+	if req := read(t, dir, "python/requirements.lock"); strings.Contains(req, "urllib3") || strings.Contains(req, "certifi") || strings.Contains(req, "msgpack") {
+		t.Errorf("requirements.lock =\n%s\nwant none of the vendored replacements", req)
+	}
+	if bounds := read(t, dir, "python/renovate-bounds.json"); !strings.Contains(bounds, `"description": "certifi: urllib3 2.8.0 requires <2027."`) {
+		t.Errorf("renovate-bounds.json =\n%s\nwant certifi bounded by urllib3", bounds)
+	}
+	if code, out, errs := runIn(t, src, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "python", "vendored.lock"), []byte(strings.Replace(lock, "msgpack==1.2.4", "msgpack==1.2.1", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runIn(t, src, dir, "-check"); code != 1 || !strings.Contains(out, "+msgpack==1.2.4 \\") {
+		t.Errorf("-check of a stale vendored.lock = %d,\n%s\nwant 1 and a diff restoring it", code, out)
 	}
 }
 

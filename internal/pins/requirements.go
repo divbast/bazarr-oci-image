@@ -152,14 +152,18 @@ const (
 	// KindBuild is a build backend, or one of its own requirements, which
 	// a source build needs and the image never ships.
 	KindBuild = "builds "
+	// KindVendored is a release that replaces the copy of a package
+	// upstream carries in its own tree, as Bazarr does in libs/, which the
+	// image installs over that copy, and never among its own packages.
+	KindVendored = "replaces upstream's vendored copy"
 )
 
 // Pin is one line of pins.txt: a package at one version, and the comment
 // above it, which says why the line is there.
 type Pin struct {
 	Name, Version string
-	// Kind is KindUnpinned, KindNeeded or KindBuild, and Note the whole
-	// comment.
+	// Kind is KindUnpinned, KindNeeded, KindBuild or KindVendored, and
+	// Note the whole comment.
 	Kind, Note string
 	Line       int
 }
@@ -168,8 +172,8 @@ type Pin struct {
 var pinLine = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.!+_-]+)$`)
 
 // ParsePins reads pins.txt: each line a package==version, under a comment
-// that says which kind of pin it is, from KindUnpinned, KindNeeded and
-// KindBuild. A pin with no such comment, a comment with no pin under it, a
+// that says which kind of pin it is, from KindUnpinned, KindNeeded,
+// KindBuild and KindVendored. A pin with no such comment, a comment with no pin under it, a
 // range, or a package pinned twice is an error.
 func ParsePins(r io.Reader) ([]Pin, error) {
 	var pins []Pin
@@ -194,17 +198,19 @@ func ParsePins(r io.Reader) ([]Pin, error) {
 				return nil, fmt.Errorf("pins.txt line %d: %q is not one package==version", n, line)
 			}
 			if note == "" {
-				return nil, fmt.Errorf("pins.txt line %d: %s needs a comment above it saying why: %q, %q or %q",
-					n, line, "# "+KindUnpinned+"<requirement>", "# "+KindNeeded+"<package>", "# "+KindBuild+"<packages> from source")
+				return nil, fmt.Errorf("pins.txt line %d: %s needs a comment above it saying why: %q, %q, %q or %q",
+					n, line, "# "+KindUnpinned+"<requirement>", "# "+KindNeeded+"<package>", "# "+KindBuild+"<packages> from source",
+					"# "+KindVendored+", <why>")
 			}
 			kind := ""
-			for _, k := range []string{KindUnpinned, KindNeeded, KindBuild} {
+			for _, k := range []string{KindUnpinned, KindNeeded, KindBuild, KindVendored} {
 				if strings.HasPrefix(note, k) {
 					kind = k
 				}
 			}
 			if kind == "" {
-				return nil, fmt.Errorf("pins.txt line %d: the comment %q says none of %q, %q or %q", noteLine, note, KindUnpinned, KindNeeded, KindBuild)
+				return nil, fmt.Errorf("pins.txt line %d: the comment %q says none of %q, %q, %q or %q",
+					noteLine, note, KindUnpinned, KindNeeded, KindBuild, KindVendored)
 			}
 			if first, ok := seen[Normalize(m[1])]; ok {
 				return nil, fmt.Errorf("pins.txt line %d: %s is pinned twice, here and on line %d", n, m[1], first)
@@ -231,12 +237,19 @@ type Pinned struct {
 // Merge gives each package of reqs, upstream's, its version: upstream's
 // own pin, which nothing in pins overrides, or else the KindUnpinned pin
 // for it, which must name upstream's requirement as upstream writes it and
-// meet it. Each KindNeeded pin is added. Every mismatch between the two is
-// an error, all of them joined, each saying what to change.
+// meet it. Each KindNeeded pin is added. A KindVendored pin is none of
+// these, and one for a package reqs name is an error: the image would hold
+// that package twice. Every mismatch between the two is an error, all of
+// them joined, each saying what to change.
 func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 	byName := map[string]Pin{}
+	vendored := map[string]Pin{}
 	for _, p := range pins {
-		if p.Kind != KindBuild {
+		switch p.Kind {
+		case KindBuild:
+		case KindVendored:
+			vendored[Normalize(p.Name)] = p
+		default:
 			byName[Normalize(p.Name)] = p
 		}
 	}
@@ -247,6 +260,11 @@ func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 	)
 	for _, r := range reqs {
 		key := Normalize(r.Name)
+		if v, ok := vendored[key]; ok {
+			errs = append(errs, fmt.Errorf("pins.txt line %d replaces upstream's vendored copy of %s, which upstream's requirements ask for too: "+
+				"pin it once, as one kind or the other", v.Line, r.Name))
+			continue
+		}
 		p, pinned := byName[key]
 		used[key] = true
 		if v, ok := r.Pinned(); ok {
@@ -304,6 +322,18 @@ func Build(pins []Pin) []Pinned {
 	var out []Pinned
 	for _, p := range pins {
 		if p.Kind == KindBuild {
+			out = append(out, Pinned{Name: p.Name, Version: p.Version, Why: "pins.txt: " + p.Note})
+		}
+	}
+	return out
+}
+
+// Vendored is pins' releases that replace upstream's vendored copies: the
+// KindVendored pins, each at its version, in pins.txt's order.
+func Vendored(pins []Pin) []Pinned {
+	var out []Pinned
+	for _, p := range pins {
+		if p.Kind == KindVendored {
 			out = append(out, Pinned{Name: p.Name, Version: p.Version, Why: "pins.txt: " + p.Note})
 		}
 	}

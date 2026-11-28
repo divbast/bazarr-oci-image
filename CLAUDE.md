@@ -309,10 +309,14 @@ layer's probe and lock tool.
   generalised. `python/requirements.in` holds the app's own requirements,
   or one `-r` line naming its upstream's `requirements.txt`: an https URL
   at a full commit, written with the Containerfile's ARGs as `${NAME}`.
-  `python/pins.txt` pins what those leave unpinned or out, and the build
-  backends, each under a comment of its kind. It writes
-  `requirements.lock`, `build.lock`, `files.txt` and
-  `renovate-bounds.json`, and `-check` holds them to the pins. The last is
+  `python/pins.txt` pins what those leave unpinned or out, the build
+  backends, and the releases that replace copies of packages upstream
+  vendors, as Bazarr does in `libs/`, each under a comment of its kind.
+  It writes `requirements.lock`, `build.lock`, `vendored.lock`,
+  `files.txt` and `renovate-bounds.json`, and `-check` holds them to the
+  pins. The build installs `vendored.lock` over upstream's copies with
+  `build/replace_libs.py`, never into the venv, after its unittest,
+  `build/test_replace_libs.py`, passes. `renovate-bounds.json` is
   a Renovate preset, which an app's `renovate.json` extends: for each pin,
   every specifier upstream and the locks' packages ask of it, read as
   `pip check` reads their `Requires-Dist` (no `extra`, CPython on Linux,

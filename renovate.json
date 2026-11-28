@@ -19,7 +19,7 @@
     },
     {
       "customType": "regex",
-      "description": "Each package==version line of python/pins.txt, from PyPI: what the app's requirements leave unpinned, what a pinned package needs that they leave out, and the build backends the source builds need. go run ./cmd/divbast-pins regenerates the locks from them in the same PR. Renovate's own Python managers stay off python/, by the app preset.",
+      "description": "Each package==version line of python/pins.txt, from PyPI: what the app's requirements leave unpinned, what a pinned package needs that they leave out, the build backends the source builds need, and the releases that replace the copies Bazarr vendors in libs/. go run ./cmd/divbast-pins regenerates the locks from them in the same PR. Renovate's own Python managers stay off python/, by the app preset.",
       "managerFilePatterns": ["/^python/pins\\.txt$/"],
       "matchStrings": ["(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)==(?<currentValue>\\S+)"],
       "datasourceTemplate": "pypi"
@@ -64,6 +64,13 @@
       "matchDatasources": ["pypi"],
       "matchPackageNames": ["cython"],
       "allowedVersions": "<3.3"
+    },
+    {
+      "description": "urllib3 replaces the copy in Bazarr's libs/ (python/vendored.lock), where requests 2.34.2 asks for urllib3<3,>=1.26, and the build fails on a vendored package's requirement the replacement does not meet. python/renovate-bounds.json reads the requirements of the locks' own packages, not those of the packages Bazarr vendors. Lift this when the requests in Bazarr's libs/ takes urllib3 3.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["urllib3"],
+      "allowedVersions": "<3"
     },
     {
       "description": "The packages the toolchain and runtimelibs stages install move together, in one pull request, and merge once every check passes.",

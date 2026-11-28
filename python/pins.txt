@@ -28,7 +28,7 @@ meson==1.12.1
 # builds numpy from source, for meson-python
 pyproject-metadata==0.12.1
 
-# builds numpy from source, for meson-python and pyproject-metadata
+# builds numpy from source, for meson-python and pyproject-metadata; and build/replace_libs.py reads the vendored packages' versions with it
 packaging==26.4
 
 # builds numpy from source, for meson-python, since Docker Hardened Images have no ninja
@@ -36,3 +36,21 @@ ninja==1.13.2
 
 # builds Pillow from source
 pybind11==3.1.0
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it
+certifi==2026.11.20
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it
+urllib3==2.8.0
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it
+dnspython==2.9.2
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it; pure Python, as upstream's copy is
+msgpack==1.2.4
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it
+oauthlib==4.0.1
+
+# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports in it
+soupsieve==4.1.3
