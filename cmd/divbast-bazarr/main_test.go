@@ -77,7 +77,8 @@ func TestArgsPassThrough(t *testing.T) {
 		t.Errorf("argv = %q, want %q", r.argv, want)
 	}
 	tmp := filepath.Join(dir, "tmp")
-	if wantEnv := []string{"HOME=/home/nonroot", "LC_ALL=C.UTF-8", "TMPDIR=" + tmp}; !slices.Equal(r.env, wantEnv) {
+	cache := filepath.Join(dir, "cache")
+	if wantEnv := []string{"HOME=/home/nonroot", "LC_ALL=C.UTF-8", "TMPDIR=" + tmp, "XDG_CACHE_HOME=" + cache}; !slices.Equal(r.env, wantEnv) {
 		t.Errorf("env = %q, want %q", r.env, wantEnv)
 	}
 	fi, err := os.Stat(tmp)
@@ -91,6 +92,35 @@ func TestArgsPassThrough(t *testing.T) {
 	// No arguments: the image's alone
 	if code := serve(t.Context(), testPython, dir, nil, nil, r.run, &stderr); code != 151 || !slices.Equal(r.argv, want[:len(want)-1]) {
 		t.Errorf("serve() with no arguments = %d, argv %q; want 151, %q", code, r.argv, want[:len(want)-1])
+	}
+}
+
+// TestCacheInConfig: serve gives Bazarr XDG_CACHE_HOME at /config/cache,
+// created 0700 as /config/tmp is, in place of any the environment holds,
+// so that a library that caches under it, as stevedore caches entry
+// points in python-entrypoints there, writes in /config, and not in a
+// home directory on the image's root.
+func TestCacheInConfig(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := recorder{code: 0}
+	var stderr bytes.Buffer
+	if code := serve(t.Context(), testPython, dir, nil, []string{"XDG_CACHE_HOME=/home/nonroot/.cache", "HOME=/home/nonroot"}, r.run, &stderr); code != 0 {
+		t.Fatalf("serve() = %d, %q; want 0", code, stderr.String())
+	}
+	cache := filepath.Join(dir, "cache")
+	var got []string
+	for _, kv := range r.env {
+		if strings.HasPrefix(kv, "XDG_CACHE_HOME=") {
+			got = append(got, kv)
+		}
+	}
+	if want := []string{"XDG_CACHE_HOME=" + cache}; !slices.Equal(got, want) {
+		t.Errorf("XDG_CACHE_HOME in Bazarr's environment = %q, want %q", got, want)
+	}
+	fi, err := os.Stat(cache)
+	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("%s: %v, %v; want a folder of mode 0700", cache, fi, err)
 	}
 }
 

@@ -11,7 +11,9 @@
 //	divbast-bazarr version                    print the version
 //
 // serve checks it can write /config, creates /config/tmp, which TMPDIR
-// names for Bazarr, and runs upstream's launcher unchanged:
+// names for Bazarr, and /config/cache, which XDG_CACHE_HOME names, so that
+// what Bazarr's libraries cache there, such as stevedore's entry points,
+// stays in /config, and runs upstream's launcher unchanged:
 //
 //	<python> -u /app/bazarr.py --config /config --no-update --port 8080 [bazarr arguments…]
 //
@@ -98,8 +100,8 @@ func usage() {
 type runFunc func(ctx context.Context, argv, env []string) (int, error)
 
 // serve prepares dir for Bazarr and runs Bazarr's launcher with py and
-// args through run, with environ less its TMPDIR and plus dir/tmp as
-// TMPDIR. It returns the exit code, after one line to stderr when
+// args through run, with environ less its TMPDIR and XDG_CACHE_HOME, and
+// plus dir/tmp as TMPDIR and dir/cache as XDG_CACHE_HOME. It returns the exit code, after one line to stderr when
 // something failed.
 func serve(ctx context.Context, py, dir string, args, environ []string, run runFunc, stderr io.Writer) int {
 	if py == "" {
@@ -111,18 +113,20 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		complain(stderr, "%s is not writable by uid %d: %v", dir, os.Getuid(), err)
 		return 1
 	}
-	tmp := filepath.Join(dir, "tmp")
-	if err = os.MkdirAll(tmp, 0o700); err != nil {
-		complain(stderr, "could not create %s: %v", tmp, err)
-		return 1
+	tmp, cache := filepath.Join(dir, "tmp"), filepath.Join(dir, "cache")
+	for _, d := range []string{tmp, cache} {
+		if err = os.MkdirAll(d, 0o700); err != nil {
+			complain(stderr, "could not create %s: %v", d, err)
+			return 1
+		}
 	}
-	env := make([]string, 0, len(environ)+1)
+	env := make([]string, 0, len(environ)+2)
 	for _, kv := range environ {
-		if !strings.HasPrefix(kv, "TMPDIR=") {
+		if !strings.HasPrefix(kv, "TMPDIR=") && !strings.HasPrefix(kv, "XDG_CACHE_HOME=") {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "TMPDIR="+tmp)
+	env = append(env, "TMPDIR="+tmp, "XDG_CACHE_HOME="+cache)
 	argv := append([]string{py, "-u", "/app/bazarr.py", "--config", dir, "--no-update", "--port", "8080"}, args...)
 	code, err := run(ctx, argv, env)
 	if err != nil {
