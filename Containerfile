@@ -590,12 +590,34 @@ RUN python=$(cat /tmp/python-path) \
     -o /out/divbast-bazarr ./cmd/divbast-bazarr \
     && install -d /out/config
 
+# The C.UTF-8 locale the image's LC_ALL names. DHI's runtime ships no
+# locale at all, so without it setlocale refuses C.UTF-8 and every C
+# program in the image falls back to ASCII: MediaInfo and unrar then
+# cannot open a path, or an archive member, whose name is not ASCII. These
+# are glibc's own data files, from the toolchain's libc-bin, and their
+# format is the glibc that wrote them, so the build fails unless the
+# toolchain's libc6 is the runtime's, version for version. They are data,
+# not code: the libc6 that reads them is the runtime's, which its SBOM
+# entry in /var/lib/dpkg/status.d already lists.
+FROM toolchain AS locale
+COPY --from=runtime /var/lib/dpkg/status.d/libc6 /tmp/runtime-libc6
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN runtime="$(sed -n 's/^Version: //p' /tmp/runtime-libc6)" \
+    && toolchain="$(dpkg-query --show --showformat='${Version}' libc6)" \
+    && if [[ -z "${runtime}" || "${runtime}" != "${toolchain}" ]]; then \
+        echo "ERROR: the runtime's libc6 is ${runtime:-unknown} and the toolchain's ${toolchain}: C.utf8 must come from the glibc that reads it, so move the runtime and toolchain images together" >&2; \
+        exit 1; \
+    fi \
+    && install -d /out/usr/lib/locale \
+    && cp -a /usr/lib/locale/C.utf8 /out/usr/lib/locale/C.utf8
+
 FROM runtime
 ARG BAZARR_VERSION
 
 # Root-owned, and never written. The libraries the compiled packages link
 # come with their entries in /var/lib/dpkg/status.d.
 COPY --from=runtimelibs /out /
+COPY --from=locale /out /
 COPY --from=deps /app /app
 COPY --from=app /package_info /package_info
 COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr

@@ -38,6 +38,11 @@ const (
 	walFile = configDir + "/db/bazarr.db-wal"
 )
 
+// fixturesDir holds the media fixtures, as `just fixtures` writes them,
+// from this package's directory, each in "Ünïcode Show", a folder whose
+// name is not ASCII.
+const fixturesDir = "../fixtures/media"
+
 // The paths of Bazarr's own processes, by which the suite tells them
 // apart: the launcher, bazarr.py, and the child it starts and starts
 // again, bazarr/main.py.
