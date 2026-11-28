@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Makes the acceptance suite's media fixtures, which are committed: `just
+# fixtures` builds this and writes the last stage's files to
+# test/fixtures/media. Nothing here runs on the host, and nothing here is
+# in the image. The image's own FFmpeg holds only the encoders Bazarr
+# needs, and DHI's ffmpeg package needs libraries DHI does not ship, so
+# this builds a whole FFmpeg of its own, with every native component and
+# libopus for the audio.
+
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:b0ca86f74c08861459092190d71bac669e7f7147c19939719c13f4d245b2f0ed AS toolchain
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /tmp
+# DHI's own packages alone. bsdtar writes the 7z archive
+RUN rm /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        curl=8.14.1-2+deb13u7+dhi1 \
+        gcc=4:14.2.0-1+deb13u0+dhi0 \
+        libarchive-tools=3.7.4-4+deb13u1+dhi4 \
+        libopus-dev=1.5.2-2+deb13u0+dhi0 \
+        make=4.4.1-2+deb13u0+dhi1 \
+        pkgconf=1.8.1-4+deb13u0+dhi1 \
+        xz-utils=5.8.1-1+deb13u2+dhi0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# FFmpeg's release, by its sha256: every native demuxer, decoder,
+# encoder, muxer and filter, and libopus, found by nothing else
+FROM toolchain AS ffmpeg
+ARG FFMPEG_VERSION=9.1
+ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+ARG TARGETARCH
+RUN curl -fsSL -o ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+    && echo "${FFMPEG_SHA256}  ffmpeg.tar.xz" | sha256sum -c - \
+    && mkdir src && tar -xJf ffmpeg.tar.xz -C src --strip-components=1 \
+    && cd src \
+    && asm=() && if [[ "${TARGETARCH}" == amd64 ]]; then asm=(--disable-x86asm); fi \
+    && ./configure --prefix=/opt/ffmpeg --disable-autodetect --disable-doc --disable-debug --disable-ffplay \
+        --enable-libopus "${asm[@]}" \
+    && make -j"$(nproc)" && make install
+
+# The speech: chapters 1 and 2 of LibriVox's recording of Sun Tzu's The
+# Art of War, translated by Lionel Giles and read by Moira Fogarty,
+# https://archive.org/details/art_of_war_librivox, which archive.org
+# marks with https://creativecommons.org/licenses/publicdomain/ and which
+# says of itself, in its first seconds, "All LibriVox recordings are in
+# the public domain". Its sha1 is archive.org's, ac410b64...
+FROM ffmpeg AS make
+ARG SPEECH_URL=https://archive.org/download/art_of_war_librivox/art_of_war_01-02_sun_tzu.ogg
+ARG SPEECH_SHA256=f5161c3063b209bf27b1ac3152276515a0935d52a5037b00e7c430848dcfd148
+ENV PATH=/opt/ffmpeg/bin:${PATH}
+RUN curl -fsSL -o /tmp/speech.ogg "${SPEECH_URL}" \
+    && echo "${SPEECH_SHA256}  /tmp/speech.ogg" | sha256sum -c -
+COPY --chmod=0755 make-fixtures.sh /usr/local/bin/make-fixtures
+COPY src/ /src/
+RUN make-fixtures /tmp/speech.ogg /src /out
+
+FROM scratch
+COPY --from=make /out/ /
