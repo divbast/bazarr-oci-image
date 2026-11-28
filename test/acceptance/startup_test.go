@@ -102,13 +102,14 @@ func TestStatusReportsVersions(t *testing.T) {
 }
 
 // testCerts is a certificate authority no store trusts, and a server
-// certificate for 127.0.0.1 it signed, each in PEM.
+// certificate it signed, each in PEM.
 type testCerts struct {
 	ca, cert, key string
 }
 
-// newTestCerts makes a new testCerts, valid for an hour.
-func newTestCerts(tb testing.TB) testCerts {
+// newTestCerts makes a new testCerts, valid for an hour, whose server
+// certificate is for host: an IP address, or a DNS name.
+func newTestCerts(tb testing.TB, host string) testCerts {
 	tb.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -133,10 +134,14 @@ func newTestCerts(tb testing.TB) testCerts {
 		tb.Fatal(err)
 	}
 	leaf := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "127.0.0.1"},
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: host},
 		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
-		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		leaf.IPAddresses = []net.IP{ip}
+	} else {
+		leaf.DNSNames = []string{host}
 	}
 	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, caKey)
 	if err != nil {
@@ -209,7 +214,7 @@ print(json.dumps(out))
 func TestCABundle(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
-	certs := newTestCerts(t)
+	certs := newTestCerts(t, "127.0.0.1")
 	res, err := e.Run(t.Context(), t, &harness.RunSpec{
 		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
 		Entrypoint: []string{venvPython}, Args: []string{"-c", caCode, certs.ca, certs.cert, certs.key},
