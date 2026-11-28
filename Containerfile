@@ -430,17 +430,19 @@ RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode uncheck
 # which divbast/ci's scan reads.
 
 # The image's own command: PID 1 around Bazarr's launcher, and the
-# HEALTHCHECK's probe. Static, on the standard library alone. It carries
-# Bazarr's version, and the venv's interpreter as the deps stage found it.
+# HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
+# which go.sum holds to its hash. It carries Bazarr's version, and the
+# venv's interpreter as the deps stage found it.
 FROM dhi.io/golang:1.27.4-debian13-dev@sha256:c5c02f15e0fd96999d48d70545b7c76b7080caebc9367680812d5244ac316bee AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # go.mod's replace names ./.ci, which the build context leaves out: the
 # command imports nothing from divbast/ci, so Go never looks for it
-COPY go.mod ./
+COPY go.mod go.sum ./
 COPY cmd/divbast-bazarr/ cmd/divbast-bazarr/
 COPY internal/supervise/ internal/supervise/
 COPY internal/probe/ internal/probe/
+COPY internal/bazarrconfig/ internal/bazarrconfig/
 COPY --from=deps /python-path /tmp/python-path
 RUN python=$(cat /tmp/python-path) \
     && test -n "${python}" \
@@ -476,13 +478,9 @@ LABEL org.opencontainers.image.source="https://github.com/divbast/bazarr-oci-ima
 
 EXPOSE 8080
 # Exec form: the shell form would need /bin/sh, which the image lacks.
-# --timeout must clear divbast-bazarr health's own budget: it allows each
-# of its two exchanges 4 s and runs them one after the other, so a listener
-# that accepts and never answers costs 8 s. A shorter timeout kills the
-# probe mid-flight and records a bare engine timeout instead of the probe's
-# own line, which is the only diagnostic there is. Podman reads no
-# HEALTHCHECK from an image published as an OCI index: its users pass the
-# same array as --health-cmd.
+# --timeout must clear divbast-bazarr health's own budget of 4 s for its
+# one exchange. Podman reads no HEALTHCHECK from an image published as an
+# OCI index: its users pass the same array as --health-cmd.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/divbast-bazarr", "health"]
 USER 65532:65532

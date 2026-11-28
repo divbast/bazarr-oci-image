@@ -5,7 +5,10 @@ module github.com/divbast/bazarr-oci-image
 
 go 1.27.4
 
-require github.com/divbast/ci v0.0.0-00010101000000-000000000000
+require (
+	github.com/divbast/ci v0.0.0-00010101000000-000000000000
+	go.yaml.in/yaml/v4 v4.0.0
+)
 
 // The harness and the contract suite, from the checkout of divbast/ci that
 // just setup makes at the commit the workflows pin

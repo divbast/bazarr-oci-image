@@ -7,7 +7,7 @@
 // Usage:
 //
 //	divbast-bazarr serve [bazarr arguments…]  run Bazarr, and stop it when told
-//	divbast-bazarr health                     the Python layer's probe, until Bazarr's own
+//	divbast-bazarr health                     check Bazarr answers, on every address
 //	divbast-bazarr version                    print the version
 //
 // serve checks it can write /config, creates /config/tmp, which TMPDIR
@@ -19,6 +19,12 @@
 // gets becomes one SIGINT to Bazarr's process group, which Bazarr stops
 // cleanly on; such a stop exits 0. When Bazarr ends on its own, serve
 // exits with its launcher's code. It writes none of Bazarr's settings.
+//
+// health prints nothing when Bazarr answers GET <base URL>/api/system/ping
+// with 200 and the JSON object {"status":"OK"}, however it is spaced, and
+// listens on 8080 on every address, and
+// one "config: <reason>", "ping: <reason>" or "listen: <reason>" line when
+// it does not. The base URL is Bazarr's own, from its config.yaml.
 //
 // Exit codes:
 //
@@ -38,7 +44,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/divbast/bazarr-oci-image/internal/bazarrconfig"
 	"github.com/divbast/bazarr-oci-image/internal/probe"
 	"github.com/divbast/bazarr-oci-image/internal/supervise"
 )
@@ -60,6 +68,9 @@ const configDir = "/config"
 // its start.
 const writeCheck = ".divbast-write-check"
 
+// within bounds health's one exchange, inside the HEALTHCHECK's timeout.
+const within = 4 * time.Second
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -68,7 +79,7 @@ func main() {
 	case cmd == "serve":
 		os.Exit(serve(context.Background(), python, configDir, args, os.Environ(), supervise.Run, os.Stderr))
 	case cmd == "health" && len(args) == 0:
-		os.Exit(probe.Probe(context.Background(), "http://127.0.0.1:8080/", "http://127.0.0.1:8080/healthz", os.Stderr))
+		os.Exit(health(context.Background(), configDir, os.Stderr))
 	case cmd == "version" && len(args) == 0:
 		fmt.Println("divbast-bazarr", version)
 	default:
@@ -120,6 +131,20 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		complain(stderr, "%v", err)
 	}
 	return code
+}
+
+// health checks Bazarr, which keeps its state in dir, as package probe
+// does, at the base URL its config.yaml gives.
+func health(ctx context.Context, dir string, stderr io.Writer) int {
+	base, err := bazarrconfig.BaseURL(dir)
+	if err != nil {
+		// A failed write to stderr leaves nowhere better to report it.
+		_, _ = fmt.Fprintln(stderr, "config:", err)
+		return 1
+	}
+	return probe.Probe(ctx, probe.Options{
+		Origin: "http://127.0.0.1:8080", BaseURL: base, Within: within, Port: 8080, Proc: "/proc",
+	}, stderr)
 }
 
 // complain writes one line to stderr, after the command's name.
