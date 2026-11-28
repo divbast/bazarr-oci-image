@@ -9,11 +9,8 @@ new privileges, on a read-only root filesystem as uid 65532, with no
 shell, on Docker Hardened Images' Python 3.13. Made from
 divbast/oci-image-template's Python layer.
 
-Its publish job is not switched on yet: `build.yml` still names the
-template's image with `rehearse: true`, so nothing reaches ghcr.io. Once
-switched on (the template README's "Making a new app", step 8), it
-publishes to `ghcr.io/divbast/bazarr`, tagged with Bazarr's version and
-`latest`. The divbast organisation's settings, rulesets and Renovate
+It publishes to `ghcr.io/divbast/bazarr`, tagged with Bazarr's version
+and `latest`. The divbast organisation's settings, rulesets and Renovate
 wiring live in `divbast/infra`.
 
 ## CRITICAL: Git Commit Message Format

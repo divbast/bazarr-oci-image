@@ -511,10 +511,7 @@ attestation, and only then tags it twice: with Bazarr's version, the
 Containerfile's `BAZARR_VERSION`, and with `latest`. It ends by checking,
 as an anonymous client, that both tags are the attested index.
 
-The publish job is not switched on yet. Until it is, it still names the
-template's image and rehearses, which divbast/ci allows only in the
-template, so the daily slot's publish job fails, and nothing reaches
-ghcr.io. Once it is switched on, it publishes `ghcr.io/divbast/bazarr`.
+It publishes `ghcr.io/divbast/bazarr`.
 
 ### The scan
 
