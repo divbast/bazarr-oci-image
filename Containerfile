@@ -684,10 +684,13 @@ EXPOSE 8080
 # Exec form: the shell form would need /bin/sh, which the image lacks.
 # --timeout must clear divbast-bazarr health's own budget of 4 s for its
 # one exchange. A first start, migrations included, was healthy within
-# 9 s, so 60 s leaves room for a slower host. Podman reads no HEALTHCHECK
-# from an image published as an OCI index: its users pass the same array
-# as --health-cmd.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+# 9 s; but where GitHub and jsDelivr never answer, Bazarr waits out its
+# release and announcement checks before its web server starts, and a
+# start took 158.5 s, so 180 s leaves room for that. Podman reads no
+# HEALTHCHECK from an image published as an OCI index: its users pass the
+# same array as --health-cmd, and the start period as
+# --health-start-period.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
     CMD ["/usr/local/bin/divbast-bazarr", "health"]
 USER 65532:65532
 # PID 1 runs Bazarr's own launcher, bazarr.py, in a process group of its

@@ -64,7 +64,7 @@ is a breaking change.
 | Shell, package manager | **none**; DHI's Python runtime ships pip, setuptools and wheel, which nothing runs |
 | Processes | **PID 1 is `divbast-bazarr serve`**, which runs `<venv python> -u /app/bazarr.py --config /config --no-update --port 8080 [user args…]` in its own process group; under it Bazarr's `bazarr/main.py`, and the ffmpeg, ffprobe, mediainfo and unrar runs Bazarr starts |
 | Healthy | the shipped probe, `divbast-bazarr health`: the ping answers 200 and `{"status":"OK"}` (any spacing), and Bazarr listens on 8080 on **every address** (`/proc/net/tcp6`, `tcp`) |
-| HEALTHCHECK | exec form, interval 30 s, timeout 10 s, start period **60 s**, 3 retries. **Podman does not read it**: pass `--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'` |
+| HEALTHCHECK | exec form, interval 30 s, timeout 10 s, start period **180 s**, 3 retries. **Podman does not read it**: pass `--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'` and `--health-start-period 180s` |
 | Stop | SIGTERM or SIGINT to PID 1 becomes **one SIGINT to the group**; a clean stop exits **0**; past **`StopBound`, 9 s**, PID 1 kills the group and exits **137** |
 
 - **PID 1 runs upstream's launcher, and never restarts Bazarr itself.**
@@ -119,7 +119,8 @@ is a breaking change.
 Each was measured on the built image, under the contract's confinement:
 
 - First start to healthy: 7.5 to 8.5 s on arm64 (the probe, from the
-  start); the start period, 60 s, is about 7 times that
+  start). The start period, 180 s, covers the start below where
+  GitHub and jsDelivr never answer, 158.5 s
 - Idle stops, spread across the launcher's 5 s poll of the stop file:
   0.2 to 5.0 s. `stop-jobs.patch` adds up to 2 s while jobs run. 9 s
   leaves 2 s for slower runners and 1 s under the engines' default 10 s,
@@ -139,7 +140,8 @@ Each was measured on the built image, under the contract's confinement:
   as where outbound traffic is dropped: 158.5 s to healthy, since Bazarr
   waits out its release and announcement checks' timeouts, twice each,
   before its web server starts. On an `--internal` network, which
-  refuses at once: 8.8 s. The README's startup probe allows 300 s
+  refuses at once: 8.8 s. The HEALTHCHECK's start period is 180 s, and
+  the README's Kubernetes startup probe allows 300 s
 
 ### The rules the build keeps
 

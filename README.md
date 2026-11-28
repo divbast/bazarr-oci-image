@@ -83,7 +83,7 @@ own Debian repository alone.
 | Package manager | none |
 | Outbound network | what you set up in Bazarr, and three things Bazarr does on its own: see [Outbound connections](#outbound-connections) |
 | Healthy | the shipped probe: Bazarr's `/api/system/ping` answers `{"status": "OK"}`, and Bazarr listens on 8080 on every address |
-| Start period | 60 s; a first start, its database made, was healthy within about 9 s |
+| Start period | 180 s; a first start, its database made, was healthy within about 9 s, and within about 160 s where GitHub and jsDelivr never answer |
 | Stop | within 9 s of the engine's stop, exit 0; see [Stopping](#stopping) |
 
 ## Running
@@ -111,14 +111,16 @@ podman run -d --name bazarr \
   -v /srv/media:/media \
   -p 127.0.0.1:8080:8080 \
   --health-cmd '["/usr/local/bin/divbast-bazarr","health"]' \
+  --health-start-period 180s \
   ghcr.io/divbast/bazarr:latest
 ```
 
-`--read-only-tmpfs=false` and `--health-cmd` are Podman's alone. Without
-the first, Podman mounts writable tmpfs of its own at `/run`, `/var/tmp`
-and elsewhere beside the read-only root. Without the second, Podman never
-runs the image's health check, as [Health](#health) says. `/srv/media`
-must be writable by 65532.
+`--read-only-tmpfs=false`, `--health-cmd` and `--health-start-period`
+are Podman's alone. Without the first, Podman mounts writable tmpfs of
+its own at `/run`, `/var/tmp` and elsewhere beside the read-only root.
+Without the second, Podman never runs the image's health check, as
+[Health](#health) says, and without the third it counts a failed check
+from the first second. `/srv/media` must be writable by 65532.
 
 As a Quadlet, in `~/.config/containers/systemd/bazarr.container`:
 
@@ -136,6 +138,7 @@ Volume=bazarr-config:/config
 Volume=/srv/media:/media
 PublishPort=127.0.0.1:8080:8080
 HealthCmd=["/usr/local/bin/divbast-bazarr","health"]
+HealthStartPeriod=180s
 
 [Install]
 WantedBy=default.target
@@ -143,8 +146,9 @@ WantedBy=default.target
 
 ### Docker and Compose
 
-Docker takes the Podman command without `--read-only-tmpfs=false` and
-`--health-cmd`, and runs the image's `HEALTHCHECK` itself:
+Docker takes the Podman command without `--read-only-tmpfs=false`,
+`--health-cmd` and `--health-start-period`, and runs the image's
+`HEALTHCHECK` itself, start period included; so does Compose:
 
 ```bash
 docker run -d --name bazarr \
@@ -477,11 +481,15 @@ It prints nothing and exits 0 when both hold, and one `config: <reason>`,
 `ping: <reason>` or `listen: <reason>` line and exit 1 when one does not.
 
 The image's `HEALTHCHECK` runs it every 30 seconds, with a timeout of 10
-seconds, a start period of 60 seconds and 3 retries; Docker reads it.
-Podman never sees the `HEALTHCHECK` of an image published as an OCI
-index, so pass the same command as
-`--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'`, or
-`HealthCmd=` in a Quadlet, as above. The command must be given in exec
+seconds, a start period of 180 seconds and 3 retries; Docker reads it.
+The start period is long because Bazarr checks for new releases and
+fetches its announcements before its web server starts, and where
+outbound traffic gets no answer each check waits out its timeout: such a
+start took about 160 s. Podman never sees the `HEALTHCHECK` of an image
+published as an OCI index, so pass the same command as
+`--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'`, and
+`--health-start-period 180s`, or `HealthCmd=` and `HealthStartPeriod=`
+in a Quadlet, as above. The command must be given in exec
 form: there is no shell to run it as one string.
 
 ## The pipeline

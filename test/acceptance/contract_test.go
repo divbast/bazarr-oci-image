@@ -25,8 +25,10 @@ const (
 	appPort = 8080
 	// startPeriod is the image's HEALTHCHECK start period: how long a
 	// start may take before a failed check counts, and how long the suite
-	// waits for one.
-	startPeriod = 60 * time.Second
+	// waits for one. A start where GitHub and jsDelivr never answer took
+	// 158.5 s, as Bazarr waits out its release and announcement checks
+	// before its web server starts.
+	startPeriod = 180 * time.Second
 )
 
 // binary is the image's command: PID 1, the health check, and the
