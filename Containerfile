@@ -254,9 +254,9 @@ RUN retry() { \
 # first, start() still the file's last line and waitress's request threads
 # still named waitress-N; for the second, the job queue still running each
 # job in a thread whose target is its _run_job, behind _queue_lock, with
-# its pending and running jobs in deques, and
-# the scheduler still an aps_scheduler with get_running_tasks; and for
-# both, every line of the patch's context as it was.
+# its pending and running jobs in deques, and the scheduler still an
+# aps_scheduler with get_running_tasks; and for both, every line of the
+# patch's context as it was.
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \

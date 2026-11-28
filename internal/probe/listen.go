@@ -29,9 +29,9 @@ const howTo = "It must listen on every address: set general.ip in config.yaml, o
 // the network namespace that proc's net/tcp6 and net/tcp describe: ::, or
 // 0.0.0.0. Bazarr listens where its general.ip setting says, * by
 // default, so a config.yaml carried over from another install that names
-// 127.0.0.1 leaves it answering inside the container alone; the error
-// then says where port is listened on, and what to change; with no
-// that listener's error wraps errNotEveryAddress.
+// 127.0.0.1 leaves it answering inside the container alone. The error
+// then says where port is listened on, and what to change, and wraps
+// errNotEveryAddress. With nothing listening on port, the error says so.
 func listening(proc string, port int) error {
 	root, err := os.OpenRoot(proc)
 	if err != nil {

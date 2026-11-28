@@ -6,15 +6,16 @@
 #
 # Fails if APP_DIR/libs or APP_DIR/custom_libs, the Python packages Bazarr
 # vendors, hold a symbolic link, which could lead Python's import to a
-# folder this check never looks into, or a compiled file: an ELF, Mach-O or PE binary by its first
-# bytes, or anything named *.so, *.so.*, *.dylib or *.pyd. Python puts both
-# folders in front of sys.path, so what they hold shadows every package
-# the image installs and builds itself, and no image scan sees inside
-# them. A vendored binary is also one nobody built here: at v1.6.2 there
-# are none, and each one a later release adds, as the macOS ones its
-# development branch carries by mistake, has to be looked at before the
-# image ships it. Each such file is listed, one a line, and the script
-# exits 1; with none it prints a count of 0 and exits 0.
+# folder this check never looks into, or a compiled file: an ELF, Mach-O
+# or PE binary by its first bytes, or anything named *.so, *.so.*,
+# *.dylib or *.pyd. Python puts both folders in front of sys.path, so
+# what they hold shadows every package the image installs and builds
+# itself, and no image scan sees inside them. A vendored binary is also
+# one nobody built here: at v1.6.2 there are none, and each one a later
+# release adds, as the macOS ones its development branch carries by
+# mistake, has to be looked at before the image ships it. Each such file
+# is listed, one a line, and the script exits 1; with none it prints a
+# count of 0 and exits 0.
 set -euo pipefail
 
 if (($# != 1)); then
