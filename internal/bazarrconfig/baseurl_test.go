@@ -24,15 +24,17 @@ func configDir(t *testing.T, text string) string {
 	return dir
 }
 
-// TestBaseURLForms: every way Bazarr's settings spell a base URL comes out
-// as "" or /x, with no trailing slash, for health to put before /api.
+// TestBaseURLForms: every way of spelling a base URL that Bazarr starts
+// with comes out as "" or /x, with no trailing slash and no doubled one,
+// where Bazarr serves it, for health to put before /api.
 func TestBaseURLForms(t *testing.T) {
 	t.Setenv("BAZARR_CONFIG_BASE_FILE_PATH", "")
 	for _, tt := range []struct{ value, want string }{ //nolint:paralleltest // t.Setenv above: no subtest may run in parallel
 		{"''", ""},
 		{"/", ""},
-		{"bazarr", "/bazarr"},
 		{"/bazarr", "/bazarr"},
+		{"//bazarr//", "/bazarr"},
+		{"/a//b/", "/a/b"},
 		{"/bazarr/", "/bazarr"},
 		{`"/a b"`, "/a b"},
 	} {
@@ -40,6 +42,28 @@ func TestBaseURLForms(t *testing.T) {
 			got, err := BaseURL(configDir(t, "general:\n  base_url: "+tt.value+"\n"))
 			if err != nil || got != tt.want {
 				t.Errorf("BaseURL() with base_url: %s = %q, %v; want %q, nil", tt.value, got, err, tt.want)
+			}
+		})
+	}
+}
+
+// TestBaseURLWithoutSlash: a base URL that does not begin with /, which
+// Bazarr stops on at its start, is an error that names the file, the
+// value, and the value to set instead, never a URL to ping.
+func TestBaseURLWithoutSlash(t *testing.T) {
+	t.Setenv("BAZARR_CONFIG_BASE_FILE_PATH", "")
+	for _, tt := range []struct{ value, quoted, fix string }{ //nolint:paralleltest // t.Setenv above: no subtest may run in parallel
+		{"bazarr", `"bazarr"`, "/bazarr"},
+		{"bazarr/", `"bazarr/"`, "/bazarr"},
+		{"a/b", `"a/b"`, "/a/b"},
+	} {
+		t.Run(tt.value, func(t *testing.T) {
+			dir := configDir(t, "general:\n  base_url: "+tt.value+"\n")
+			want := filepath.Join(dir, "config", "config.yaml") + ": general.base_url is " + tt.quoted +
+				", and Bazarr stops at its start on a base URL that does not begin with /. Set it to " + tt.fix +
+				", and restart the container"
+			if got, err := BaseURL(dir); err == nil || err.Error() != want {
+				t.Errorf("BaseURL() with base_url: %s = %q, %v; want the error %q", tt.value, got, err, want)
 			}
 		})
 	}

@@ -23,11 +23,12 @@ const baseFilePath = "BAZARR_CONFIG_BASE_FILE_PATH"
 // BaseURL returns the base URL Bazarr serves under, general.base_url in
 // <configDir>/config/config.yaml, or in config.yaml in the folder
 // BAZARR_CONFIG_BASE_FILE_PATH names when that is set and not empty. It
-// is "" or a path of the form /x, with no slash at its end, as Bazarr
-// puts it before /api; "" also when the file, its general section or the
-// setting is absent, as before Bazarr's first start. A file that is not
-// YAML, or whose general or base_url is of the wrong kind, is an error
-// naming the file, and the setting.
+// is "" or a path of the form /x, with no slash at its end and none
+// doubled, where Bazarr serves /api; "" also when the file, its general
+// section or the setting is absent, as before Bazarr's first start. A
+// file that is not YAML, whose general or base_url is of the wrong kind,
+// or whose base_url does not begin with /, which Bazarr stops on at its
+// start, is an error naming the file, and the setting.
 func BaseURL(configDir string) (string, error) {
 	dir := os.Getenv(baseFilePath)
 	if dir == "" {
@@ -45,7 +46,11 @@ func BaseURL(configDir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
-	return normalise(base), nil
+	clean, err := normalise(base)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	return clean, nil
 }
 
 // baseURL is general.base_url in the YAML data, or "" where the file,
@@ -80,12 +85,22 @@ func baseURL(data []byte) (string, error) {
 	return base, nil
 }
 
-// normalise writes base as "" or /x with no slash at its end: Bazarr
-// strips the slashes at the end itself, and a URL path starts with one.
-func normalise(base string) string {
-	base = strings.TrimRight(base, "/")
-	if base != "" && !strings.HasPrefix(base, "/") {
-		base = "/" + base
+// normalise writes base as Bazarr serves it: "" or /x, with no slash at
+// its end and none doubled. Bazarr strips the slashes at the end, and
+// Flask, which serves it, takes a doubled slash for one. A base URL that
+// does not begin with / is an error: Bazarr gives it to Flask as the
+// start of its routes, and Flask refuses a route that does not begin
+// with /, so Bazarr stops at its start, exit 150, and there is nothing to
+// ping.
+func normalise(base string) (string, error) {
+	if trimmed := strings.TrimRight(base, "/"); trimmed != "" && !strings.HasPrefix(trimmed, "/") {
+		fix := "/" + strings.Trim(strings.TrimSpace(base), "/")
+		return "", fmt.Errorf("general.base_url is %q, and Bazarr stops at its start on a base URL that does not begin with /. "+
+			"Set it to %s, and restart the container", base, fix)
 	}
-	return base
+	base = strings.TrimRight(base, "/")
+	for strings.Contains(base, "//") {
+		base = strings.ReplaceAll(base, "//", "/")
+	}
+	return base, nil
 }
