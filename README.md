@@ -547,9 +547,12 @@ propose a pin the build must refuse, the command also writes
 extends: for each pin, every version range Bazarr's requirements and the
 other locked packages ask of it, such as numpy's `<2.4.0`. Renovate reads
 it from `main`, so a bound lifts once the pull request that moves its
-source merges. A source build's own requirements, such as Cython's for
-lxml, and what Bazarr's own copies in `libs/` ask, such as urllib3's
-`<3`, are rules of their own in `renovate.json`.
+source merges. What Bazarr's own copies in `libs/` ask, such as
+urllib3's `<3`, is a rule of its own in `renovate.json`. A source
+build's own requirements are not in the preset either: lxml names the
+Cython its build needs, so Renovate moves lxml and Cython together, in
+one pull request, and the build fails, visibly, on a pair that does not
+fit.
 
 Two images move to a new minor or major by hand:
 

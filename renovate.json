@@ -70,11 +70,11 @@
       "allowedVersions": "/^24\\./"
     },
     {
-      "description": "lxml 6.1.3, which the build compiles from source, builds only with Cython>=3.2.9,<3.3, and the build holds every source build to what its pyproject.toml asks for, so a newer Cython would fail the image. A build's own requirements are in its source release alone, which python/renovate-bounds.json does not read. Lift this when the lxml the locks hold takes a newer Cython.",
+      "description": "lxml and Cython move together, in one pull request. The build compiles lxml from source with Cython, and each lxml release names the Cython range its build needs: lxml 6.2.0 asks for Cython>=3.3.2. That range is in lxml's source release alone, which python/renovate-bounds.json does not read. The build installs with --check-build-dependencies, which fails on a Cython outside the range, so a pull request that leaves the two out of step goes red, visibly, and is never merged.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["pypi"],
-      "matchPackageNames": ["cython"],
-      "allowedVersions": "<3.3"
+      "matchPackageNames": ["lxml", "cython"],
+      "groupName": "lxml and Cython"
     },
     {
       "description": "urllib3 replaces the copy in Bazarr's libs/ (python/vendored.lock), where requests 2.34.2 asks for urllib3<3,>=1.26, and the build fails on a vendored package's requirement the replacement does not meet. python/renovate-bounds.json reads the requirements of the locks' own packages, not those of the packages Bazarr vendors. Lift this when the requests in Bazarr's libs/ takes urllib3 3.",

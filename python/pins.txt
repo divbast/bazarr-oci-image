@@ -16,7 +16,7 @@ Pillow==13.0.0
 # upstream leaves it unpinned: psycopg2>=2.9.5
 psycopg2==2.9.13
 
-# builds lxml and numpy from source; lxml 6.1.3 takes Cython below 3.3
+# builds lxml and numpy from source; it moves with lxml, since each lxml release names the Cython its build needs
 Cython==3.2.9
 
 # builds numpy from source

@@ -256,9 +256,12 @@ Each was measured on the built image, under the contract's confinement:
 - **`python/renovate-bounds.json`** is the preset `renovate.json`
   extends from `main` by absolute name: for each pin, every specifier
   asked of it, numpy's `<2.4.0` today. A source build's own requirements
-  and what Bazarr's own copies in `libs/` ask are not in it, so each is a
-  hand-written rule: Cython `<3.3` for lxml 6.1.3, and urllib3 `<3` for
-  the requests in `libs/`. Lift each as its description says
+  and what Bazarr's own copies in `libs/` ask are not in it. urllib3's
+  `<3`, for the requests in `libs/`, is a hand-written rule: lift it as
+  its description says. lxml and Cython are instead one Renovate group,
+  `lxml and Cython`, so one PR moves both: each lxml release names the
+  Cython range its build needs, and `--check-build-dependencies` fails a
+  mismatch, visibly
 
 ## Dependency updates
 
