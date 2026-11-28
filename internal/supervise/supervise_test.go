@@ -63,6 +63,19 @@ func TestOwnExitPassesCode(t *testing.T) { //nolint:paralleltest // Run catches 
 	}
 }
 
+// TestStopBoundUnderEngineDefault: the bound is 9 s, which gives a stop
+// all the time the engines' default stop timeout of 10 s allows, the
+// launcher's 5 s poll of the stop file and stop-jobs.patch's 2 s wait for
+// running jobs among it, and still leaves Run 1 s to kill the group and
+// say so before the engine's own SIGKILL.
+func TestStopBoundUnderEngineDefault(t *testing.T) {
+	t.Parallel()
+	const engineDefault = 10 * time.Second
+	if StopBound != 9*time.Second || engineDefault-StopBound < time.Second {
+		t.Errorf("StopBound = %v, want 9s, at least 1s under the engines' default %v", StopBound, engineDefault)
+	}
+}
+
 // TestStopBound: a group that does not end within the bound after the
 // SIGINT is killed whole, and Run says so, with 137.
 func TestStopBound(t *testing.T) { //nolint:paralleltest // signals this process, and sets stopBound

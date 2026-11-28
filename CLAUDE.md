@@ -65,7 +65,7 @@ is a breaking change.
 | Processes | **PID 1 is `divbast-bazarr serve`**, which runs `<venv python> -u /app/bazarr.py --config /config --no-update --port 8080 [user args…]` in its own process group; under it Bazarr's `bazarr/main.py`, and the ffmpeg, ffprobe, mediainfo and unrar runs Bazarr starts |
 | Healthy | the shipped probe, `divbast-bazarr health`: the ping answers 200 and `{"status":"OK"}` (any spacing), and Bazarr listens on 8080 on **every address** (`/proc/net/tcp6`, `tcp`) |
 | HEALTHCHECK | exec form, interval 30 s, timeout 10 s, start period **60 s**, 3 retries. **Podman does not read it**: pass `--health-cmd '["/usr/local/bin/divbast-bazarr","health"]'` |
-| Stop | SIGTERM or SIGINT to PID 1 becomes **one SIGINT to the group**; a clean stop exits **0**; past **`StopBound`, 8 s**, PID 1 kills the group and exits **137** |
+| Stop | SIGTERM or SIGINT to PID 1 becomes **one SIGINT to the group**; a clean stop exits **0**; past **`StopBound`, 9 s**, PID 1 kills the group and exits **137** |
 
 - **PID 1 runs upstream's launcher, and never restarts Bazarr itself.**
   `bazarr.py` starts `bazarr/main.py` and starts it again on the UI's
@@ -121,8 +121,9 @@ Each was measured on the built image, under the contract's confinement:
 - First start to healthy: 7.5 to 8.5 s on arm64 (the probe, from the
   start); the start period, 60 s, is about 7 times that
 - Idle stops, spread across the launcher's 5 s poll of the stop file:
-  0.2 to 5.0 s. `stop-jobs.patch` adds up to 2 s while jobs run. 8 s
-  leaves 3 s for slower runners and 2 s under the engines' default 10 s
+  0.2 to 5.0 s. `stop-jobs.patch` adds up to 2 s while jobs run. 9 s
+  leaves 2 s for slower runners and 1 s under the engines' default 10 s,
+  so the README asks for a stop timeout of at least 10 s
 - A carried-over `config.yaml` naming port 6767: Bazarr listens on 8080,
   and nothing on 6767. `base_url: /bazarr/` works as `/bazarr`
 - A `/config` that 65532 cannot write: exit 1 within 5 s, one line,

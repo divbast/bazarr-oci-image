@@ -84,7 +84,7 @@ own Debian repository alone.
 | Outbound network | what you set up in Bazarr, and three things Bazarr does on its own: see [Outbound connections](#outbound-connections) |
 | Healthy | the shipped probe: Bazarr's `/api/system/ping` answers `{"status": "OK"}`, and Bazarr listens on 8080 on every address |
 | Start period | 60 s; a first start, its database made, was healthy within about 9 s |
-| Stop | within 8 s of the engine's stop, exit 0; see [Stopping](#stopping) |
+| Stop | within 9 s of the engine's stop, exit 0; see [Stopping](#stopping) |
 
 ## Running
 
@@ -400,12 +400,14 @@ seconds. The container then exits 0. A stop in the first seconds of a
 start, before Bazarr is ready to stop cleanly, ends with exit 150, as
 Bazarr does when it runs outside a container.
 
-If Bazarr has not ended 8 seconds after the SIGINT, the image ends it,
+If Bazarr has not ended 9 seconds after the SIGINT, the image ends it,
 and exits 137, with the line `divbast-bazarr: bazarr did not stop within
-8s`. Docker's and Podman's default stop timeout, 10 seconds, leaves room
-for that. Do not set it lower (`docker stop -t`, Compose's
-`stop_grace_period`, Podman's `--stop-timeout`): the engine would then
-end Bazarr before its database is closed.
+9s`. Docker's default stop timeout is 10 seconds, and so is Podman's,
+which leaves room for that. Never give a stop less than 10 seconds:
+`docker stop -t`, Podman's `--stop-timeout`, Compose's
+`stop_grace_period` and Kubernetes' `terminationGracePeriodSeconds` must
+each be at least 10 s. With less, the engine ends Bazarr before its
+database is closed.
 
 ### Tools in the image
 
