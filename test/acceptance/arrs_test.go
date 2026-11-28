@@ -57,8 +57,9 @@ const (
 // file's size is the size it has in /media. EPISODE_FILE, when set, names
 // the episode's file in the series' folder instead. It listens on sonarrPort and
 // radarrPort, refuses a call without the API key ARR_KEY names, answers 404 to
-// any other path, and prints a line for each call, "<app> <path>", the
-// query left out, as it answers it, or "<app> unanswered <path>". With
+// any other path, and prints a line for each call, "<app> <method> <path>",
+// the query left out, as it answers it, or "<app> <method> unanswered
+// <path>". With
 // TLS_CERT and TLS_KEY set, it also serves /media over HTTPS on httpsPort,
 // with that certificate, printing a line for each request.
 const fakeArrCode = `import http.server, json, os, sys, threading, urllib.parse
@@ -120,7 +121,7 @@ def handler(app):
                 status, body = 404, b"Not Found"
             else:
                 status, body = 200, json.dumps(answer()).encode()
-            print(app, path if answer else "unanswered " + path, flush=True)
+            print(app, self.command, path if answer else "unanswered " + path, flush=True)
             self.send_response(status)
             self.send_header("Content-Type", "application/json" if status == 200 else "text/plain")
             self.send_header("Content-Length", str(len(body)))
@@ -526,15 +527,16 @@ func TestSonarrRadarr(t *testing.T) {
 }
 
 // arrCalls are the calls Bazarr makes of Sonarr and Radarr at its start
-// and a sync, as fakeArrCode prints them, sorted: each the fake answers,
-// and two it answers 404 to, as Bazarr does without either. Bazarr asks
-// for /api/system/status first, the path of Sonarr and Radarr before v3,
-// and takes a 404 there for a v3 or later; and SignalR's negotiate, for
+// and a sync, method and path, as fakeArrCode prints them, sorted: each
+// the fake answers, and two it answers 404 to, as Bazarr does without
+// either. Bazarr asks for /api/system/status first, the path of Sonarr and
+// Radarr before v3, and takes a 404 there for a v3 or later; and SignalR's
+// negotiate, for
 // the live feed, which Bazarr tries again in the background, its syncs
 // running on their schedule meanwhile.
 var arrCalls = []string{
-	"radarr /api/v3/movie", "radarr /api/v3/qualityprofile", "radarr /api/v3/rootfolder", "radarr /api/v3/system/status", "radarr /api/v3/tag",
-	"radarr unanswered /api/system/status", "radarr unanswered /signalr/messages/negotiate",
-	"sonarr /api/v3/episode", "sonarr /api/v3/rootfolder", "sonarr /api/v3/series", "sonarr /api/v3/system/status", "sonarr /api/v3/tag",
-	"sonarr unanswered /api/system/status", "sonarr unanswered /signalr/messages/negotiate",
+	"radarr GET /api/v3/movie", "radarr GET /api/v3/qualityprofile", "radarr GET /api/v3/rootfolder", "radarr GET /api/v3/system/status", "radarr GET /api/v3/tag",
+	"radarr GET unanswered /api/system/status", "radarr POST unanswered /signalr/messages/negotiate",
+	"sonarr GET /api/v3/episode", "sonarr GET /api/v3/rootfolder", "sonarr GET /api/v3/series", "sonarr GET /api/v3/system/status", "sonarr GET /api/v3/tag",
+	"sonarr GET unanswered /api/system/status", "sonarr POST unanswered /signalr/messages/negotiate",
 }

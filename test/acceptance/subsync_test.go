@@ -92,7 +92,7 @@ type job struct {
 	Status string `json:"status"`
 }
 
-// syncJobs returns every job Bazarr lists.
+// jobs returns every job Bazarr lists.
 func (l *library) jobs(ctx context.Context) ([]job, error) {
 	status, body, err := l.api(ctx, http.MethodGet, "/api/system/jobs", nil)
 	if err != nil {
@@ -214,14 +214,66 @@ func (l *library) loadedWebrtcvad() bool {
 	return slices.ContainsFunc(l.childMaps(), webrtcvadModule.MatchString)
 }
 
+// speechTotalCode is Python that runs ffsubsync, Bazarr's vendored one, on
+// the episode's first audio track and offset.srt, as Bazarr's SubSyncer
+// runs it but with the VAD sys.argv[1] names, and prints the total of
+// speech its VAD found in the track, as ffsubsync logs it.
+const speechTotalCode = `import io, logging, re, runpy, sys
+runpy.run_path("/app/bazarr/app/libs.py")
+from ffsubsync.ffsubsync import make_parser, run
+log = io.StringIO()
+logger = logging.getLogger("ffsubsync")
+logger.addHandler(logging.StreamHandler(log))
+logger.setLevel(logging.INFO)
+run(make_parser().parse_args([sys.argv[2], "-i", sys.argv[3], "-o", "/tmp/speech-total.srt", "--ffmpegpath",
+    "/usr/local/bin", "--vad", sys.argv[1], "--reference-stream", "a:0", "--max-offset-seconds", "10"]))
+print(re.findall(r"total of speech segments: (\S+)", log.getvalue())[-1])
+`
+
+// speechTotal is the total of speech vad finds in the episode's audio,
+// as ffsubsync logs it: webrtcvad and auditok each find their own.
+func (l *library) speechTotal(vad string) string {
+	l.tb.Helper()
+	out, err := inPython(l.tb.Context(), l.bazarr, "", speechTotalCode, vad, episodeFile, offsetSrt)
+	if err != nil {
+		l.tb.Fatal(err)
+	}
+	return strings.TrimSpace(out)
+}
+
+// loggedSpeechTotal is the total of speech ffsubsync logged, through
+// Bazarr's log with debug on, in the sync syncsWith ran.
+var loggedSpeechTotal = regexp.MustCompile(`total of speech segments: (\S+)`)
+
+// syncedWithVAD checks that the sync syncsWith ran used vad, as
+// Bazarr's SubSyncer gives ffsubsync: the total of speech ffsubsync
+// logged in Bazarr's log is the one vad finds in the episode's audio,
+// run directly, and not the one other finds.
+func (l *library) syncedWithVAD(vad, other string) {
+	l.tb.Helper()
+	logs, err := l.bazarr.Logs(l.tb.Context())
+	if err != nil {
+		l.tb.Fatal(err)
+	}
+	m := loggedSpeechTotal.FindAllStringSubmatch(logs, -1)
+	if len(m) == 0 {
+		l.tb.Fatal("Bazarr's log holds no total of speech from ffsubsync")
+	}
+	logged, want, not := m[len(m)-1][1], l.speechTotal(vad), l.speechTotal(other)
+	checks := harness.NewChecks(l.tb)
+	checks.True(vad+" and "+other+" find different totals of speech in the episode's audio", want != not, want+" and "+not)
+	harness.Equal(checks, "Bazarr's sync found the total of speech "+vad+" finds", want, logged)
+}
+
 // TestSubsyncWebrtcvad syncs offset.srt through the subtitles API (see
 // syncsWith) with webrtcvad, the VAD Bazarr's SubSyncer picks when
 // webrtcvad imports, as it does from the venv: every cue comes back
-// within syncedWithin, and Bazarr's child has webrtcvad's compiled module
-// loaded.
+// within syncedWithin, the sync found the speech webrtcvad finds, and
+// Bazarr's child has webrtcvad's compiled module loaded.
 func TestSubsyncWebrtcvad(t *testing.T) {
 	t.Parallel()
 	l := syncsWith(t, &libraryOptions{})
+	l.syncedWithVAD("webrtc", "auditok")
 	harness.NewChecks(l.tb).True("Bazarr's child has webrtcvad's compiled module loaded", l.loadedWebrtcvad(), "")
 }
 
@@ -233,14 +285,16 @@ const noWebrtcvad = "raise ImportError('webrtcvad is not installed here: the acc
 // syncsWith) with auditok, Bazarr's vendored, pure-Python VAD, which its
 // SubSyncer picks when webrtcvad does not import: here a webrtcvad that
 // raises ImportError, on Bazarr's PYTHONPATH, ahead of the venv's. Every
-// cue comes back within syncedWithin, and Bazarr's child never loaded
-// webrtcvad's compiled module.
+// cue comes back within syncedWithin, the sync found the speech auditok
+// finds, which Bazarr's log, with debug on, carries from ffsubsync, and
+// Bazarr's child never loaded webrtcvad's compiled module.
 func TestSubsyncAuditok(t *testing.T) {
 	t.Parallel()
 	l := syncsWith(t, &libraryOptions{
 		env:   map[string]string{"PYTHONPATH": configDir + "/no-webrtcvad"},
 		files: map[string]string{"no-webrtcvad/webrtcvad.py": noWebrtcvad},
 	})
+	l.syncedWithVAD("auditok", "webrtc")
 	harness.NewChecks(l.tb).True("Bazarr's child never loaded webrtcvad's compiled module", !l.loadedWebrtcvad(), "")
 }
 
