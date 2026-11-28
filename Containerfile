@@ -253,7 +253,8 @@ RUN retry() { \
 # database closes. Each is applied only where it fits exactly: for the
 # first, start() still the file's last line and waitress's request threads
 # still named waitress-N; for the second, the job queue still running each
-# job in a thread whose target is its _run_job, behind _queue_lock, and
+# job in a thread whose target is its _run_job, behind _queue_lock, with
+# its pending and running jobs in deques, and
 # the scheduler still an aps_scheduler with get_running_tasks; and for
 # both, every line of the patch's context as it was.
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch /tmp/patches/
@@ -267,10 +268,11 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
     && if ! { grep -qF 'job_thread = Thread(target=self._run_job)' bazarr/app/jobs_queue.py \
         && grep -qF 'with self._queue_lock:' bazarr/app/jobs_queue.py \
         && grep -qF 'self.jobs_pending_queue = deque()' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_running_queue = deque()' bazarr/app/jobs_queue.py \
         && grep -qF 'self.aps_scheduler = BackgroundScheduler(' bazarr/app/scheduler.py \
         && grep -qF 'def get_running_tasks(self):' bazarr/app/scheduler.py \
         && git apply --check /tmp/patches/stop-jobs.patch; }; then \
-        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue a deque, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue and jobs_running_queue deques, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
         exit 1; \
     fi \
     && git apply /tmp/patches/main-wait.patch \
