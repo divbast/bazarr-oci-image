@@ -413,9 +413,13 @@ missing = [f for f in ("jpg", "jpg_2000", "libtiff", "zlib", "webp", "avif", "fr
 sys.exit("ERROR: Pillow was built without " + ", ".join(missing)) if missing else print("Pillow: every codec")'
 # Bytecode for -OO, compiled now since the root is read-only at run time.
 # A hash-based .pyc that is never checked against its source needs no
-# timestamp, so the same sources give the same files.
+# timestamp, so the same sources give the same files. Then the venv's
+# interpreter, as it names itself once it runs as the venv's, for the
+# probe stage to build into divbast-bazarr, which runs Bazarr's launcher
+# with it.
 COPY --from=app /app /app
-RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app
+RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app \
+    && /app/venv/bin/python -I -c 'import sys; assert sys.prefix != sys.base_prefix, "not a venv"; print(sys.executable)' >/python-path
 
 # A native tool the app runs, as SABnzbd's unrar and 7zz, goes in a stage
 # of its own here, FROM toolchain: from its source, held to a sha256 or a
@@ -425,17 +429,23 @@ RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode uncheck
 # and names the file in the io.github.divbast.scan.sboms label below,
 # which divbast/ci's scan reads.
 
-# The image's health probe, static and on the standard library alone.
+# The image's own command: PID 1 around Bazarr's launcher, and the
+# HEALTHCHECK's probe. Static, on the standard library alone. It carries
+# Bazarr's version, and the venv's interpreter as the deps stage found it.
 FROM dhi.io/golang:1.27.4-debian13-dev@sha256:c5c02f15e0fd96999d48d70545b7c76b7080caebc9367680812d5244ac316bee AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # go.mod's replace names ./.ci, which the build context leaves out: the
-# probe imports nothing from divbast/ci, so Go never looks for it
+# command imports nothing from divbast/ci, so Go never looks for it
 COPY go.mod ./
 COPY cmd/divbast-bazarr/ cmd/divbast-bazarr/
+COPY internal/supervise/ internal/supervise/
 COPY internal/probe/ internal/probe/
-RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
-    go build -trimpath -ldflags "-s -w -X main.version=${BAZARR_VERSION}" \
+COPY --from=deps /python-path /tmp/python-path
+RUN python=$(cat /tmp/python-path) \
+    && test -n "${python}" \
+    && CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
+    go build -trimpath -ldflags "-s -w -X main.version=${BAZARR_VERSION} -X main.python=${python}" \
     -o /out/divbast-bazarr ./cmd/divbast-bazarr
 
 FROM runtime
@@ -460,7 +470,7 @@ ENV LC_ALL=C.UTF-8 \
 # names; and, when it writes one, the io.github.divbast.scan.sboms label.
 LABEL org.opencontainers.image.source="https://github.com/divbast/bazarr-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/bazarr-oci-image" \
-    org.opencontainers.image.title="bazarr" \
+    org.opencontainers.image.title="Bazarr" \
     org.opencontainers.image.version="${BAZARR_VERSION}" \
     org.opencontainers.image.licenses="GPL-3.0-only"
 
@@ -476,6 +486,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/divbast-bazarr", "health"]
 USER 65532:65532
-# The app itself runs as PID 1, with nothing before it: the demo handles
-# SIGTERM and stops. -OO matches the bytecode the build compiled.
-ENTRYPOINT ["/app/venv/bin/python", "-OO", "/app/bazarr/server.py"]
+# PID 1 runs Bazarr's own launcher, bazarr.py, in a process group of its
+# own, turns the engine's SIGTERM into the SIGINT Bazarr stops on, and
+# collects every process that ends in the container.
+ENTRYPOINT ["/usr/local/bin/divbast-bazarr", "serve"]
