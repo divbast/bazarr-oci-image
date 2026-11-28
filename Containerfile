@@ -244,8 +244,22 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
+# One change to Bazarr's own code, build/patches/main-wait.patch, which
+# says why: bazarr/main.py waits, 5 s at most, for the request thread that
+# shuts Bazarr down or restarts it, so that the thread writes its stop or
+# restart file before the process ends. It is applied only where it fits
+# exactly: start() still the file's last line, waitress's request threads
+# still named waitress-N, and every line of the patch's context as it was.
+COPY build/patches/main-wait.patch /tmp/patches/main-wait.patch
 WORKDIR /src
-RUN install -d /app \
+RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
+        && grep -qF 'name=f"waitress-{thread_no}"' libs/waitress/task.py \
+        && git apply --check /tmp/patches/main-wait.patch; }; then \
+        echo "ERROR: build/patches/main-wait.patch does not fit Bazarr ${BAZARR_VERSION}: bazarr/main.py must end with webserver.start(), and libs/waitress/task.py must name its threads waitress-N. Check whether upstream still needs the wait, then update or remove the patch" >&2; \
+        exit 1; \
+    fi \
+    && git apply /tmp/patches/main-wait.patch \
+    && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \
     && printf '%s\n' \
@@ -487,13 +501,16 @@ RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-ha
 # carrier that stops listing a tool, or lists a component with neither a
 # cpe nor a purl, fails the build here.
 FROM toolchain AS sbom
+ARG BAZARR_VERSION
+ARG BAZARR_COMMIT
+COPY build/patches/main-wait.patch /tmp/patches/main-wait.patch
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:3ba5f2988d2d1ea00307c05b5dfdab70d0eec498b7ff1e4ed4899088112a3787 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:41c8a55e642430d5e93f2b1b19d2485065c81286f3f8feb05d7be1422987194a /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN install -d /out \
     && python3 - >/out/sbom.cdx.json <<'EOF'
-import json, sys
+import json, os, sys
 
 # Where each carrier's tools sit in the image. MediaInfoLib, ZenLib and the
 # code MediaInfoLib bundles are in both mediainfo and libmediainfo.so.0.
@@ -524,6 +541,24 @@ for carrier, paths in carriers.items():
 missing = expected - {c["name"] for c in components}
 if missing:
     sys.exit("ERROR: the carriers' SBOMs lack " + ", ".join(sorted(missing)))
+
+# Bazarr itself: the commit it is built from, and the one change made to
+# its code, build/patches/main-wait.patch, whole, as its pedigree.
+version, commit = os.environ["BAZARR_VERSION"], os.environ["BAZARR_COMMIT"]
+with open("/tmp/patches/main-wait.patch") as f:
+    patch = f.read()
+components.insert(0, {
+    "type": "application",
+    "name": "bazarr",
+    "version": version,
+    "purl": f"pkg:github/morpheus65535/bazarr@v{version}",
+    "licenses": [{"license": {"id": "GPL-3.0-only"}}],
+    "properties": [{"name": "path", "value": "/app"}],
+    "pedigree": {
+        "commits": [{"uid": commit, "url": f"https://github.com/morpheus65535/bazarr/commit/{commit}"}],
+        "patches": [{"type": "unofficial", "diff": {"text": {"contentType": "text/x-diff", "content": patch}}}],
+    },
+})
 json.dump({
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
