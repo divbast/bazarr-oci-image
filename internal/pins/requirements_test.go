@@ -188,3 +188,49 @@ func TestVersionOrder(t *testing.T) {
 		t.Error("Satisfies with ~=: nil error, want one naming the operator")
 	}
 }
+
+// TestParseRequirementsOptions is a per-line option after a requirement:
+// --only-binary, which asks pip for a package's wheel and never its
+// source, is dropped and recorded, since the image builds every package
+// with C code from source; any other is refused.
+func TestParseRequirementsOptions(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]Requirement{
+		"Pillow>=9.0.0 --only-binary=Pillow\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"},
+		"# a comment\nPillow>=9.0.0 --only-binary=Pillow  # the image's own\n": {
+			Name: "Pillow", Specifier: ">=9.0.0", Line: 2, Dropped: "--only-binary=Pillow",
+		},
+		"Pillow>=9.0.0 ; sys_platform == 'linux' --only-binary=Pillow\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"},
+		"Pillow>=9.0.0\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1},
+	} {
+		reqs, err := ParseRequirements(strings.NewReader(text), linux315)
+		if err != nil || len(reqs) != 1 || reqs[0] != want {
+			t.Errorf("ParseRequirements(%q) = %+v, %v; want %+v alone", text, reqs, err, want)
+		}
+	}
+	reqs, err := ParseRequirements(strings.NewReader("Pillow>=9.0.0 ; sys_platform == 'win32' --only-binary=Pillow\n"), linux315)
+	if err != nil || len(reqs) != 0 {
+		t.Errorf("ParseRequirements of a Windows-only line = %+v, %v; want none", reqs, err)
+	}
+	for _, text := range []string{
+		"six==1.17.0 --hash=sha256:0000\n",
+		"six==1.17.0 --only-binary=six --hash=sha256:0000\n",
+		"six==1.17.0 --no-binary=six\n",
+		"six==1.17.0 --only-binary\n",
+	} {
+		_, err = ParseRequirements(strings.NewReader(text), linux315)
+		if err == nil || !strings.Contains(err.Error(), "line 1") || !strings.Contains(err.Error(), "--") {
+			t.Errorf("ParseRequirements(%q) = %v, want an error naming line 1 and the option", text, err)
+		}
+	}
+
+	// The lock's comment for the package says what was dropped
+	pins, err := ParsePins(strings.NewReader("# upstream leaves it unpinned: Pillow>=9.0.0\nPillow==13.0.0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Merge([]Requirement{{Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"}}, pins)
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].Why, "--only-binary=Pillow") {
+		t.Errorf("Merge() = %+v, %v; want Pillow, its comment naming the dropped --only-binary=Pillow", got, err)
+	}
+}

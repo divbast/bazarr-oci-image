@@ -13,7 +13,10 @@
 //   - python/requirements.in: the app's own requirements, or one -r line
 //     naming its upstream's requirements.txt by an https URL at a full
 //     commit, written with the Containerfile's ARGs as ${NAME}, such as
-//     -r https://raw.githubusercontent.com/<owner>/<app>/${APP_COMMIT}/requirements.txt;
+//     -r https://raw.githubusercontent.com/<owner>/<app>/${APP_COMMIT}/requirements.txt,
+//     or both, the app's own beside the upstream's. A per-line
+//     --only-binary in either is dropped, with a note: the lock takes the
+//     source release of every package with C code;
 //   - python/pins.txt, each pin under a comment saying why it is there.
 //
 // It fetches that requirements.txt, when requirements.in names one, and

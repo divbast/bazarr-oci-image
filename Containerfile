@@ -27,12 +27,19 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # Debian's sources are deleted first, so apt takes nothing DHI does not
 # build, and fails on anything it lacks rather than falling back. Each
 # package is pinned, one name=version a line, to DHI's build, which
-# SABnzbd's Renovate manager reads; DHI deletes a superseded build, so a
-# pin can fail the build until Renovate's PR moves it. The C and Rust
-# compilers, and git and gpg for an upstream's fetch, sit idle for the
-# demo, which has no package to build. Python's headers come with the image.
+# Renovate's deb manager reads; DHI deletes a superseded build, so a pin
+# can fail the build until Renovate's PR moves it. Beside SABnzbd's set:
+# the headers the compiled Python packages build against, libxml2's and
+# libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
+# FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
+# DHI's libharfbuzz-dev cannot be installed: it depends on GObject
+# introspection packages DHI does not build. Pillow needs only its C
+# headers and the libharfbuzz.so link name, so those two are taken from
+# that pinned .deb, beside the libharfbuzz0b they link, which apt
+# installs. Python's headers come with the image.
 FROM dhi.io/python:3.13.18-debian13-dev@sha256:b0ca86f74c08861459092190d71bac669e7f7147c19939719c13f4d245b2f0ed AS toolchain
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /tmp
 RUN rm /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -45,12 +52,155 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         gpg=2.4.7-21+deb13u1+dhi5 \
         gpg-agent=2.4.7-21+deb13u1+dhi5 \
         gzip=1.13-1+deb13u1+dhi1 \
+        libavif-dev=1.2.1-1.2+deb13u0+dhi0 \
         libffi-dev=3.4.8-2+deb13u0+dhi2 \
+        libfreetype-dev=2.13.3+dfsg-1+deb13u2+dhi0 \
+        libfribidi-dev=1.0.16-1+deb13u0+dhi0 \
+        libharfbuzz0b=10.2.0-1+deb13u1+dhi2 \
+        libjpeg62-turbo-dev=1:2.1.5-4+deb13u0+dhi0 \
+        liblcms2-dev=2.16-2+deb13u2+dhi2 \
+        libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
+        libpq-dev=18.7-3+dhi \
         libssl-dev=3.5.9-1~deb13u1+dhi2 \
+        libtiff-dev=4.7.0-3+deb13u3+dhi3 \
+        libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
+        libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
+        libxslt1-dev=1.1.35-1.2+deb13u3+dhi2 \
         make=4.4.1-2+deb13u0+dhi1 \
         pkgconf=1.8.1-4+deb13u0+dhi1 \
         rustc=1.100.1-0 \
+        zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0 \
+    && apt-get download \
+        libharfbuzz-dev=10.2.0-1+deb13u1+dhi2 \
+    && dpkg-deb --fsys-tarfile libharfbuzz-dev_*.deb \
+        | tar -x -C / --wildcards './usr/include/harfbuzz/*' './usr/lib/*/libharfbuzz.so' \
+    && test -f /usr/include/harfbuzz/hb-ft.h \
+    && rm libharfbuzz-dev_*.deb \
     && rm -rf /var/lib/apt/lists/*
+# The check each native binary below must pass: position-independent, bound
+# at load, with a read-only relocation table, and needing no library the
+# runtime image does not ship, read from that image's own tree, as
+# SABnzbd's. A stage whose binaries link the packages the runtimelibs
+# stage adds copies those into /runtime first, as Calibre's do.
+COPY --from=runtime /usr/lib /runtime/usr/lib
+RUN install -d /usr/local/bin && cat >/usr/local/bin/check-elf <<'EOF' && chmod 0755 /usr/local/bin/check-elf
+#!/bin/bash
+set -euo pipefail
+bin=$1
+readelf -h "${bin}" | grep -q 'Type: *DYN' || { echo "ERROR: ${bin} is not position-independent" >&2; exit 1; }
+readelf -d "${bin}" | grep -Eq 'BIND_NOW|FLAGS_1.* NOW' || { echo "ERROR: ${bin} is not bound at load (BIND_NOW)" >&2; exit 1; }
+readelf -lW "${bin}" | grep -q GNU_RELRO || { echo "ERROR: ${bin} has no RELRO segment" >&2; exit 1; }
+for lib in $(readelf -d "${bin}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    if ! find /runtime -name "${lib}" -print -quit | grep -q .; then
+        echo "ERROR: ${bin} needs ${lib}, which the runtime image does not ship" >&2
+        exit 1
+    fi
+    echo "${bin} needs ${lib}"
+done
+EOF
+
+# The system libraries the compiled Python packages load beyond the
+# runtime's own, from DHI's repository, as Calibre's runtimelibs stage
+# takes its own: each a pinned .deb, unpacked into /out, which the image
+# takes as it is. A runtime has no dpkg to install them, so each package's
+# control file goes to /var/lib/dpkg/status.d/<name>, as DHI lists the
+# runtime's own packages there, and the scanners read it. The list is the
+# packages the built extensions link, and every package those depend on,
+# as apt resolved them against the runtime's packages: libxml2 and
+# libxslt1.1, which holds libexslt too, for lxml, with the libgcrypt20 and
+# libgpg-error0 libexslt links; libjpeg62-turbo, libtiff6, libwebp7,
+# libwebpmux3, libwebpdemux2, libavif16, libfreetype6, libharfbuzz0b,
+# libfribidi0, liblcms2-2 and libopenjp2-7 for Pillow, with what those
+# link: libpng16-16t64 and libbrotli1 for FreeType, libsharpyuv0 for WebP,
+# libdeflate0, libjbig0 and liblerc4 for TIFF, the AV1 codecs libaom3,
+# libdav1d7, libgav1-1, librav1e0.7 and libsvtav1enc2 with libyuv0,
+# libabsl20240722 and libatomic1 for AVIF, and GLib, with its libmount1,
+# libblkid1, libselinux1 and libpcre2-8-0, and libgraphite2-3 for
+# HarfBuzz; and libpq5 for psycopg2, with the Kerberos, LDAP and SASL
+# libraries it links. zlib comes with the runtime. apt-get check then
+# proves every package's dependencies are met by the runtime's packages
+# and these. No maintainer script runs, and none is needed: the libraries
+# are found in the loader's default directories. What only a maintainer
+# script or a person would use goes: the manuals, libgcrypt's clean-up
+# script, Kerberos's empty mechanism list, and GLib's three helper
+# programs and its empty schema and module folders, which nothing in the
+# image runs or reads.
+FROM toolchain AS runtimelibs
+COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+WORKDIR /tmp/debs
+RUN apt-get update; \
+    install -d /out/var/lib/dpkg/status.d; \
+    apt-get download \
+        libabsl20240722=20240722.0-4+deb13u0+dhi0 \
+        libaom3=3.12.1-1+deb13u1+dhi1 \
+        libatomic1=14.2.0-19+deb13u0+dhi9 \
+        libavif16=1.2.1-1.2+deb13u0+dhi0 \
+        libblkid1=2.41.5-0+deb13u1+dhi3 \
+        libbrotli1=1.1.0-2+deb13u1+dhi2 \
+        libcom-err2=1.47.2-3+deb13u0+dhi1 \
+        libdav1d7=1.5.1-1+deb13u0+dhi0 \
+        libdeflate0=1.23-2+deb13u0+dhi0 \
+        libfreetype6=2.13.3+dfsg-1+deb13u2+dhi0 \
+        libfribidi0=1.0.16-1+deb13u0+dhi0 \
+        libgav1-1=0.19.0-3+deb13u0+dhi0 \
+        libgcrypt20=1.11.0-7+deb13u1+dhi1 \
+        libglib2.0-0t64=2.84.4-3~deb13u5+dhi2 \
+        libgpg-error0=1.51-4+deb13u0+dhi2 \
+        libgraphite2-3=1.3.14-2+deb13u1+dhi0 \
+        libgssapi-krb5-2=1.21.3-5+deb13u2+dhi0 \
+        libharfbuzz0b=10.2.0-1+deb13u1+dhi2 \
+        libjbig0=2.1-6.1+deb13u0+dhi1 \
+        libjpeg62-turbo=1:2.1.5-4+deb13u0+dhi0 \
+        libk5crypto3=1.21.3-5+deb13u2+dhi0 \
+        libkeyutils1=1.6.3-6+deb13u0+dhi1 \
+        libkrb5-3=1.21.3-5+deb13u2+dhi0 \
+        libkrb5support0=1.21.3-5+deb13u2+dhi0 \
+        liblcms2-2=2.16-2+deb13u2+dhi2 \
+        libldap2=2.6.10+dfsg-1+deb13u0+dhi1 \
+        liblerc4=4.0.0+ds-5+deb13u0+dhi1 \
+        libmount1=2.41.5-0+deb13u1+dhi3 \
+        libopenjp2-7=2.5.3-2.1~deb13u2+dhi3 \
+        libpcre2-8-0=10.46-1~deb13u3+dhi0 \
+        libpng16-16t64=1.6.48-1+deb13u6+dhi0 \
+        libpq5=18.7-3+dhi \
+        librav1e0.7=0.7.1-9+deb13u0+dhi0 \
+        libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2 \
+        libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2 \
+        libselinux1=3.8.1-1+deb13u0+dhi2 \
+        libsharpyuv0=1.5.0-0.1+deb13u0+dhi0 \
+        libsvtav1enc2=2.3.0+dfsg-1+deb13u0+dhi0 \
+        libtiff6=4.7.0-3+deb13u3+dhi3 \
+        libwebp7=1.5.0-0.1+deb13u0+dhi0 \
+        libwebpdemux2=1.5.0-0.1+deb13u0+dhi0 \
+        libwebpmux3=1.5.0-0.1+deb13u0+dhi0 \
+        libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
+        libxslt1.1=1.1.35-1.2+deb13u3+dhi2 \
+        libyuv0=0.0.1904.20250204-1+deb13u0+dhi0 \
+        ; \
+    for deb in /tmp/debs/*.deb; do \
+        name=$(dpkg-deb -f "${deb}" Package); \
+        if [[ -e "/runtime/var/lib/dpkg/status.d/${name}" ]]; then \
+            echo "ERROR: the runtime already ships ${name}" >&2; \
+            exit 1; \
+        fi; \
+        dpkg-deb -x "${deb}" /out; \
+        dpkg-deb -f "${deb}" >"/out/var/lib/dpkg/status.d/${name}"; \
+    done; \
+    for f in /runtime/var/lib/dpkg/status.d/* /out/var/lib/dpkg/status.d/*; do \
+        sed '1a Status: install ok installed' "${f}"; \
+        echo; \
+    done >/tmp/status; \
+    if ! apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1; then \
+        cat /tmp/check >&2; \
+        echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
+        exit 1; \
+    fi; \
+    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /out/usr/share/doc-base \
+        /out/usr/share/libgcrypt20 /out/etc/gss \
+        /out/usr/lib/*/glib-2.0 /out/usr/lib/*/gio /out/usr/share/glib-2.0 \
+        /tmp/debs/*.deb /tmp/status /tmp/check /var/lib/apt/lists/*; \
+    echo "$(find /out/var/lib/dpkg/status.d -type f | wc -l) packages unpacked"
 
 # Bazarr's tree, at the path it has in the runtime, as upstream's own
 # release zip holds it: the commit fetched by its hash, which git checks,
@@ -164,34 +314,103 @@ RUN retry() { \
         fi; \
     done
 # The build backends, from build.lock, into a venv of their own, which
-# never ships. Then, with no network at all, every source release into a
-# wheel. --check-build-dependencies holds each build to what its
-# pyproject.toml asks for, from that venv, whose bin/ comes first on PATH,
-# since some backends, as maturin and cmake, are run as programs. A
-# package whose build calls another's code, as cryptography's calls cffi,
-# needs that one built and installed into the build venv first, as
-# SABnzbd's deps stage does. A Rust crate that links OpenSSL takes DHI's,
-# never one it vendors.
+# never ships, with setuptools beside them, from the file requirements.lock
+# names, since Bazarr's list asks for it and most backends import it.
 RUN --network=none python3 -m venv /opt/build \
-    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/python/build.lock
-RUN --network=none PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFFLINE=true OPENSSL_NO_VENDOR=1 \
-    /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation --check-build-dependencies \
-        --require-hashes -w /wheels -r /src/python/requirements.lock
+    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/python/build.lock \
+    && /opt/build/bin/pip install --no-index --no-deps /dl/setuptools-*.whl
+# Then, with no network at all, every source release into a wheel.
+# --check-build-dependencies holds each build to what its pyproject.toml
+# asks for, from that venv, whose bin/ comes first on PATH, since meson
+# runs ninja as a program. Every extension is linked bound at load, with a
+# read-only relocation table, and compiled with a stack protector and
+# FORTIFY_SOURCE: setuptools compiles with Python's own flags, which have
+# the stack protector and its -O2, and adds CPPFLAGS to them, and LDFLAGS
+# to Python's link flags. CFLAGS would replace Python's flags, not add to
+# them, so they are set for numpy alone, whose meson reads none of
+# Python's, beside meson's own -O3. numpy finds no BLAS library, and uses
+# the LAPACK routines it carries.
+#
+# numpy and Pillow each build on their own. numpy builds from its own
+# entry of requirements.lock, so pip still holds it to its sha256. Pillow
+# builds from its source release by its path, since pip gives a
+# requirements file's packages no build options, and the same options for
+# every package would reach meson-python, which refuses an option it does
+# not know; the file is checked against the sha256 requirements.lock names
+# for it first. Each codec the image's libraries give Pillow
+# is required, so a header that goes missing fails its build. Raqm, the
+# text layout library, which DHI does not build, comes from the copy
+# Pillow's source release carries, on DHI's HarfBuzz and FriBiDi. XCB
+# stays off: it only captures an X server's screen, and the image has
+# none.
+RUN --network=none export PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFFLINE=true OPENSSL_NO_VENDOR=1 \
+        LDFLAGS="-Wl,-z,relro,-z,now" \
+    && lock() { awk -v RS= -v ORS='\n\n' -v pick="$1" -v want="$2" \
+        'NR == 1 || ($0 ~ "(^|\n)(" pick ")==") == want' /src/python/requirements.lock >"/tmp/$3.lock"; } \
+    && lock 'numpy|pillow' 0 others \
+    && lock numpy 1 numpy \
+    && test "$(grep -c '^numpy==' /tmp/numpy.lock)" = 1 \
+    && ! grep -Eq '^(numpy|pillow)==' /tmp/others.lock \
+    && wheel() { /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation \
+        --check-build-dependencies -w /wheels "$@"; } \
+    && CPPFLAGS="-D_FORTIFY_SOURCE=3" wheel --require-hashes -r /tmp/others.lock \
+    && CFLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=3" CXXFLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=3" \
+        wheel --require-hashes -r /tmp/numpy.lock \
+    && pillow=$(awk '/^pillow==/ { version = $1; sub(/^pillow==/, "", version) } \
+        version != "" && /--hash=sha256:/ { sub(/.*--hash=sha256:/, ""); print version, $1; exit }' /src/python/requirements.lock) \
+    && read -r version sum <<<"${pillow}" \
+    && echo "${sum}  /dl/pillow-${version}.tar.gz" | sha256sum -c --quiet - \
+    && CPPFLAGS="-D_FORTIFY_SOURCE=3" wheel "/dl/pillow-${version}.tar.gz" \
+        -C zlib=enable -C jpeg=enable -C jpeg2000=enable -C tiff=enable -C webp=enable -C avif=enable \
+        -C freetype=enable -C raqm=enable -C raqm=vendor -C lcms=enable -C xcb=disable \
+    && rm /tmp/others.lock /tmp/numpy.lock
 # The app's venv, at the path it has in the runtime, with no pip of its
-# own: every wheel installed into it by the build venv's pip, when there is
-# one, as the demo has none, then pip's own check that each package's
-# requirements are met there.
+# own: every wheel installed into it by the build venv's pip, then pip's
+# own check that each package's requirements are met there. setuptools is
+# one of them, since Bazarr's start-up imports it, but neither pip nor
+# wheel is. Then every shared object in it must pass check-elf, against
+# the runtime's libraries and the runtimelibs stage's, and must call the
+# stack protector's check, so a build that drops the flags fails here.
+# numpy's _operand_flag_tests alone is let off: a test module whose two
+# functions keep no array and no local whose address is taken, which is
+# all -fstack-protector-strong guards; the build fails once it is gone,
+# so the exemption goes with it. Each package must also call FORTIFY's
+# checked libc functions from at least one of its extensions: one build
+# gives all of a package's extensions the same flags, and an extension
+# whose copies all go into memory whose size the compiler cannot know
+# keeps the plain calls, since FORTIFY has nothing to check there. And
+# Pillow must have every codec
+# those libraries give it, so a library that goes missing fails here,
+# not when a picture is first opened.
+COPY --from=runtimelibs /out/usr/lib /runtime/usr/lib
 RUN --network=none python3 -m venv --without-pip /app/venv \
-    && shopt -s nullglob \
-    && wheels=(/wheels/*.whl) \
-    && if ((${#wheels[@]})); then \
-        /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps "${wheels[@]}"; \
-    fi \
+    && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
     && /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
-    && for tool in pip setuptools wheel; do \
+    && for tool in pip wheel; do \
         if [[ -e "${site}/${tool}" ]]; then echo "ERROR: the venv holds ${tool}" >&2; exit 1; fi; \
-    done
+    done \
+    && find /app/venv -type f \( -name '*.so' -o -name '*.so.*' \) -print0 | sort -z | xargs -0 -n1 check-elf \
+    && exempt="${site}/numpy/_core/_operand_flag_tests.cpython-313-$(uname -m)-linux-gnu.so" \
+    && test -f "${exempt}" \
+    && unguarded=$(while IFS= read -r -d '' so; do \
+        syms=$(readelf --dyn-syms -W "${so}"); \
+        if [[ "${so}" != "${exempt}" ]] && ! grep -q ' UND __stack_chk_fail' <<<"${syms}"; then echo "${so}"; fi; \
+    done < <(find /app/venv -type f \( -name '*.so' -o -name '*.so.*' \) -print0 | sort -z)) \
+    && if [[ -n "${unguarded}" ]]; then \
+        echo "ERROR: these were built without a stack protector:" >&2; echo "${unguarded}" >&2; exit 1; \
+    fi \
+    && for pkg in PIL _webrtcvad lxml numpy psycopg2; do \
+        fortified=0; \
+        while IFS= read -r -d '' so; do \
+            syms=$(readelf --dyn-syms -W "${so}"); \
+            if grep -Eq ' UND __[a-z0-9_]+_chk(@| |$)' <<<"${syms}"; then fortified=1; fi; \
+        done < <(find "${site}" -path "${site}/${pkg}*" -name '*.so' -print0); \
+        if ((!fortified)); then echo "ERROR: no extension of ${pkg} was built with FORTIFY_SOURCE" >&2; exit 1; fi; \
+    done \
+    && /app/venv/bin/python -I -c 'import sys; from PIL import features; \
+missing = [f for f in ("jpg", "jpg_2000", "libtiff", "zlib", "webp", "avif", "freetype2", "raqm", "littlecms2") if not features.check(f)]; \
+sys.exit("ERROR: Pillow was built without " + ", ".join(missing)) if missing else print("Pillow: every codec")'
 # Bytecode for -OO, compiled now since the root is read-only at run time.
 # A hash-based .pyc that is never checked against its source needs no
 # timestamp, so the same sources give the same files.
@@ -222,7 +441,9 @@ RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 FROM runtime
 ARG BAZARR_VERSION
 
-# Root-owned, and never written
+# Root-owned, and never written. The libraries the compiled packages link
+# come with their entries in /var/lib/dpkg/status.d.
+COPY --from=runtimelibs /out /
 COPY --from=deps /app /app
 COPY --from=app /package_info /package_info
 COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr

@@ -22,6 +22,9 @@ type Requirement struct {
 	Specifier string
 	// Line is where the file says so.
 	Line int
+	// Dropped is the per-line option the file gives after the
+	// requirement and this tool leaves out, "--only-binary=Pillow", or "".
+	Dropped string
 }
 
 // Pinned returns the version r pins, when it is one ==.
@@ -33,17 +36,54 @@ func (r Requirement) Pinned() (string, bool) {
 	return v, true
 }
 
+// droppedNote is what the lock's comment for r adds when the file gave
+// r an option this tool left out, or "".
+func (r Requirement) droppedNote() string {
+	if r.Dropped == "" {
+		return ""
+	}
+	return "; upstream's " + r.Dropped + " is dropped"
+}
+
 // reqName is the name at the start of a requirement.
 var reqName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*`)
+
+// lineOptions are the per-line options after a requirement, from the
+// first " --" on.
+var lineOptions = regexp.MustCompile(`\s--\S`)
+
+// onlyBinary is the one per-line option cutOptions drops: it asks pip for
+// a package's wheel, never its source, and the image builds every package
+// with C code from source, as ChooseFiles picks.
+var onlyBinary = regexp.MustCompile(`^--only-binary=\S+$`)
+
+// cutOptions returns line without the per-line options after its
+// requirement, and those options, when each is --only-binary=<names>. Any
+// other option is an error: it would change what pip installs, and this
+// tool would not say so.
+func cutOptions(line string) (rest, dropped string, err error) {
+	loc := lineOptions.FindStringIndex(line)
+	if loc == nil {
+		return line, "", nil
+	}
+	opts := strings.Fields(line[loc[0]:])
+	for _, o := range opts {
+		if !onlyBinary.MatchString(o) {
+			return "", "", fmt.Errorf("%q gives the option %s, which this tool does not read: it drops --only-binary=<names> alone", line, o)
+		}
+	}
+	return strings.TrimSpace(line[:loc[0]]), strings.Join(opts, " "), nil
+}
 
 // ParseRequirements reads a pip requirements file, as an upstream's
 // requirements.txt writes one, for the platform env: each line a package
 // with a version or a range, or none, a comment after '#', and an
 // environment marker after ';'. A line whose marker is false for env is
 // left out. A package named by a line with no version and a line that
-// pins it, as some name a package for older Pythons, is the pin. An
-// option, an include, a URL, extras, or one package pinned twice is an
-// error.
+// pins it, as some name a package for older Pythons, is the pin. A
+// per-line --only-binary is dropped, and the requirement's Dropped says
+// so. Any other option, an include, a URL, extras, or one package pinned
+// twice is an error.
 func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 	var reqs []Requirement
 	at := map[string]int{}
@@ -54,12 +94,16 @@ func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 		if line == "" {
 			continue
 		}
+		if strings.HasPrefix(line, "-") {
+			return nil, fmt.Errorf("line %d: %q is an option, which this tool does not read", n, line)
+		}
+		line, dropped, err := cutOptions(line)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", n, err)
+		}
 		spec, marker, hasMarker := strings.Cut(line, ";")
 		spec = strings.TrimSpace(spec)
-		switch {
-		case strings.HasPrefix(line, "-"):
-			return nil, fmt.Errorf("line %d: %q is an option, which this tool does not read", n, line)
-		case strings.Contains(spec, "@"):
+		if strings.Contains(spec, "@") {
 			return nil, fmt.Errorf("line %d: %q names a URL (@), which this tool does not read", n, line)
 		}
 		if hasMarker {
@@ -76,7 +120,7 @@ func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 		if name == "" || strings.HasPrefix(rest, "[") {
 			return nil, fmt.Errorf("line %d: %q is no package name with a version this tool reads", n, line)
 		}
-		req := Requirement{Name: name, Specifier: rest, Line: n}
+		req := Requirement{Name: name, Specifier: rest, Line: n, Dropped: dropped}
 		key := Normalize(name)
 		i, seen := at[key]
 		if !seen {
@@ -209,7 +253,7 @@ func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 			if pinned {
 				errs = append(errs, fmt.Errorf("%s is pinned by upstream at %s, and upstream's pin stands: remove pins.txt line %d", r.Name, v, p.Line))
 			}
-			out = append(out, Pinned{Name: r.Name, Version: v, Why: "pinned by upstream", Upstream: true})
+			out = append(out, Pinned{Name: r.Name, Version: v, Why: "pinned by upstream" + r.droppedNote(), Upstream: true})
 			continue
 		}
 		want := r.Name + r.Specifier
@@ -239,7 +283,7 @@ func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 		if r.Specifier == "" {
 			why = "pins.txt: upstream leaves it unpinned"
 		}
-		out = append(out, Pinned{Name: r.Name, Version: p.Version, Why: why})
+		out = append(out, Pinned{Name: r.Name, Version: p.Version, Why: why + r.droppedNote()})
 	}
 	for _, p := range pins {
 		key := Normalize(p.Name)

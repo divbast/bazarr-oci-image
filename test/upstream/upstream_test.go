@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +26,10 @@ import (
 
 // containerfile is the Containerfile, from this package's directory.
 const containerfile = "../../Containerfile"
+
+// requirementsIn is the list divbast-pins locks, which names psycopg2 for
+// upstream's psycopg2-binary.
+const requirementsIn = "../../python/requirements.in"
 
 // fetchWithin bounds one file's download, retries included.
 const fetchWithin = 2 * time.Minute
@@ -159,6 +164,13 @@ func TestPostgresRequirement(t *testing.T) {
 	got := strings.TrimSpace(upstreamFile(t, "postgres-requirements.txt"))
 	if want := "psycopg2-binary>=2.9.5"; got != want {
 		t.Errorf("postgres-requirements.txt says %q; python/requirements.in translates %q", got, want)
+	}
+	in, err := os.ReadFile(requirementsIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(strings.Split(string(in), "\n"), "psycopg2>=2.9.5") {
+		t.Errorf("%s has no line psycopg2>=2.9.5, which stands for upstream's psycopg2-binary>=2.9.5", requirementsIn)
 	}
 }
 
