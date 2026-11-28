@@ -264,8 +264,9 @@ func runTasks(tb testing.TB, s *harness.Serving, key string) {
 // its release list and announcements, checks its health, backs up its
 // database and cleans its cache, and the UI's Shutdown. The engine's diff
 // of that container then lists nothing outside /config beyond what it
-// lists for a container of the same image and flags that only printed
-// the version, which is what the engine itself writes. While Bazarr runs,
+// lists for a container of the same image and flags, as Serve starts
+// Bazarr's, on a network of its own with 8080 published, that only
+// printed the version: what the engine itself writes. While Bazarr runs,
 // its launcher and its child have TMPDIR at /config/tmp, where the
 // temporary files its libraries write go, and XDG_CACHE_HOME at
 // /config/cache, where stevedore caches the entry points it finds.
@@ -274,9 +275,15 @@ func TestNoWritesOutsideConfig(t *testing.T) {
 	e, image := underTest(t)
 	tb := redacting(t)
 
+	// The flags Serve gives Bazarr's container below: a network of its
+	// own, 8080 published on loopback, and the probe volume, whose mount
+	// point the engine makes. Only the command differs
+	network, err := e.Network(tb.Context(), tb, "", "", false)
+	if err != nil {
+		tb.Fatal(err)
+	}
 	bspec := bazarrSpec(e, image, writableRoot, configVolume(tb, e))
-	bspec.Network, bspec.HealthCmd, bspec.Extra = "none", nil, engineLogs(e)
-	// The probe volume, as Serve mounts it, whose mount point the engine makes
+	bspec.Network, bspec.Publish = network, []string{fmt.Sprintf("127.0.0.1::%d", appPort)}
 	bspec.Probe = &harness.ProbeSpec{}
 	bspec.Entrypoint, bspec.Args = []string{binary}, []string{"version"}
 	baseline, err := e.Start(tb.Context(), tb, &bspec)

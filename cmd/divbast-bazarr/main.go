@@ -101,8 +101,8 @@ type runFunc func(ctx context.Context, argv, env []string) (int, error)
 
 // serve prepares dir for Bazarr and runs Bazarr's launcher with py and
 // args through run, with environ less its TMPDIR and XDG_CACHE_HOME, and
-// plus dir/tmp as TMPDIR and dir/cache as XDG_CACHE_HOME. It returns the exit code, after one line to stderr when
-// something failed.
+// plus dir/tmp as TMPDIR and dir/cache as XDG_CACHE_HOME. It returns the
+// exit code, after one line to stderr when something failed.
 func serve(ctx context.Context, py, dir string, args, environ []string, run runFunc, stderr io.Writer) int {
 	if py == "" {
 		complain(stderr, "built without the image's Python path (-ldflags -X main.python=…)")
