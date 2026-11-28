@@ -47,8 +47,9 @@ func ParseRequiresDist(entry string) (name, spec, marker string, err error) {
 }
 
 // Bounds gives each pin of pins every specifier asked of it: upstream's, from reqs, for a runtime pin; and each other
-// package's whose Requires-Dist names it, from locked for a runtime pin
-// and from backends for a build one, since each lock is one environment.
+// package's whose Requires-Dist names it, from locked for a runtime pin,
+// from backends for a build one, and from vendored for a KindVendored one,
+// since each lock is one environment.
 // A Requires-Dist marker is judged for each of envs, as pip check judges
 // it, and a requirement any of them takes counts. A pin gets a Bound only
 // when some specifier could refuse a newer version: a lower bound alone
@@ -63,7 +64,7 @@ func ParseRequiresDist(entry string) (name, spec, marker string, err error) {
 // which Renovate would refuse for the whole repository, is an error
 // naming the package that asks. Bounds come in the order of their
 // normalised names, and Groups in the order of their askers'.
-func Bounds(pins []Pin, reqs []Requirement, locked, backends []Locked, envs []MarkerEnv) ([]Bound, []Group, error) {
+func Bounds(pins []Pin, reqs []Requirement, locked, backends, vendored []Locked, envs []MarkerEnv) ([]Bound, []Group, error) {
 	upstream := map[string]string{}
 	for _, r := range reqs {
 		upstream[Normalize(r.Name)] = r.Specifier
@@ -75,6 +76,21 @@ func Bounds(pins []Pin, reqs []Requirement, locked, backends []Locked, envs []Ma
 	built, err := asked(backends, envs)
 	if err != nil {
 		return nil, nil, err
+	}
+	replaced, err := asked(vendored, envs)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The environment of each kind of pin: what asks of a pin of it
+	env := func(kind string) map[string][]ask {
+		switch kind {
+		case KindBuild:
+			return built
+		case KindVendored:
+			return replaced
+		default:
+			return runtime
+		}
 	}
 	// Each pin's own sources and specifiers, and the pins that ask
 	// another for their own version
@@ -93,15 +109,13 @@ func Bounds(pins []Pin, reqs []Requirement, locked, backends []Locked, envs []Ma
 	for i := range owns {
 		o := &owns[i]
 		key := Normalize(o.pin.Name)
-		by := runtime
-		if o.pin.Kind == KindBuild {
-			by = built
-		} else if s := upstream[key]; s != "" {
+		by := env(o.pin.Kind)
+		if s := upstream[key]; s != "" && o.pin.Kind != KindBuild && o.pin.Kind != KindVendored {
 			o.sources = append(o.sources, "upstream asks for "+s)
 			o.specs = append(o.specs, sourced{source: o.sources[len(o.sources)-1], spec: s})
 		}
 		for _, a := range by[key] {
-			if j, ok := byKey[Normalize(a.name)]; ok && (owns[j].pin.Kind == KindBuild) == (o.pin.Kind == KindBuild) && ownVersion(a) {
+			if j, ok := byKey[Normalize(a.name)]; ok && same(owns[j].pin.Kind, o.pin.Kind) && ownVersion(a) {
 				o.pairs[len(o.sources)] = a
 				o.sources = append(o.sources, "")
 				continue
@@ -144,6 +158,18 @@ func Bounds(pins []Pin, reqs []Requirement, locked, backends []Locked, envs []Ma
 	slices.SortFunc(out, func(a, b Bound) int { return cmp.Compare(Normalize(a.Name), Normalize(b.Name)) })
 	slices.SortFunc(groups, func(a, b Group) int { return cmp.Compare(Normalize(a.Asker), Normalize(b.Asker)) })
 	return out, groups, errors.Join(errs...)
+}
+
+// same reports whether pins of kinds a and b are in one environment: both
+// build backends, both vendored replacements, or both the image's own.
+func same(a, b string) bool {
+	group := func(k string) string {
+		if k == KindBuild || k == KindVendored {
+			return k
+		}
+		return ""
+	}
+	return group(a) == group(b)
 }
 
 // Group is two pins that move together: Asker, at Version, asks for

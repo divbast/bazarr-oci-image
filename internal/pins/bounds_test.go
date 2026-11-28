@@ -81,7 +81,7 @@ func TestBounds(t *testing.T) {
 		// A build backend bounds build pins alone
 		{Name: "meson-python", Version: "0.22.1", Requires: []string{"pycountry<1", "Cython<3.3"}},
 	}
-	got, groups, err := Bounds(boundsFixture, reqs, locked, backends, DistEnvs("3.15.2"))
+	got, groups, err := Bounds(boundsFixture, reqs, locked, backends, nil, DistEnvs("3.15.2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +104,40 @@ func TestBounds(t *testing.T) {
 	}
 }
 
+// TestBoundsVendored is a KindVendored pin, which replaces a copy of a
+// package upstream carries in its own tree: the releases that replace
+// those copies are one environment of their own, so only what one of them
+// asks bounds another, never what the image's packages or the build
+// backends ask.
+func TestBoundsVendored(t *testing.T) {
+	t.Parallel()
+	pins := []Pin{
+		{Name: "urllib3", Version: "2.8.0", Kind: KindVendored},
+		{Name: "certifi", Version: "2026.11.20", Kind: KindVendored},
+		{Name: "pycountry", Version: "22.3.5", Kind: KindUnpinned},
+	}
+	locked := []Locked{{Name: "pycountry", Version: "22.3.5", Requires: []string{"urllib3<2", "certifi<2000"}}}
+	backends := []Locked{{Name: "meson-python", Version: "0.22.1", Requires: []string{"urllib3<1"}}}
+	vendored := []Locked{
+		{Name: "urllib3", Version: "2.8.0", Requires: []string{"certifi<2027,>=2017.4.17", `certifi<2026; extra == "old"`}},
+		{Name: "certifi", Version: "2026.11.20"},
+	}
+	got, groups, err := Bounds(pins, nil, locked, backends, vendored, DistEnvs("3.15.2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Bound{{Name: "certifi", Allowed: "<2027,>=2017.4.17", Sources: []string{"urllib3 2.8.0 requires <2027,>=2017.4.17"}}}
+	if !slices.EqualFunc(got, want, func(a, b Bound) bool {
+		return a.Name == b.Name && a.Allowed == b.Allowed && slices.Equal(a.Sources, b.Sources)
+	}) || len(groups) != 0 {
+		t.Errorf("Bounds() =\n%+v, %+v\nwant\n%+v and no group", got, groups, want)
+	}
+}
+
 func TestBoundsUnknownMarker(t *testing.T) {
 	t.Parallel()
 	locked := []Locked{{Name: "comicapi", Version: "3.2.0", Requires: []string{`pycountry<23; platform_release == "6"`}}}
-	_, _, err := Bounds(boundsFixture, nil, locked, nil, DistEnvs("3.15.2"))
+	_, _, err := Bounds(boundsFixture, nil, locked, nil, nil, DistEnvs("3.15.2"))
 	if err == nil || !strings.Contains(err.Error(), "comicapi 3.2.0") || !strings.Contains(err.Error(), "platform_release") {
 		t.Errorf("Bounds() with a marker of an unknown variable = %v; want an error naming the package and the variable", err)
 	}
@@ -134,7 +164,7 @@ func TestBoundsPair(t *testing.T) {
 		{Name: "pydantic", Version: "2.5.0", Requires: []string{"pydantic-core==2.14.1"}},
 		{Name: "rapidfuzz-user", Version: "1.0", Requires: []string{"levenshtein!=0.27.9"}},
 	}
-	got, groups, err := Bounds(pins, reqs, locked, nil, DistEnvs("3.15.2"))
+	got, groups, err := Bounds(pins, reqs, locked, nil, nil, DistEnvs("3.15.2"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +194,7 @@ func TestBoundsBadSpecifier(t *testing.T) {
 	t.Parallel()
 	for _, entry := range []string{"pycountry>=1.0 extra", "pycountry===foo", "pycountry~=2", "pycountry>=1.*", "pycountry<"} {
 		locked := []Locked{{Name: "comicapi", Version: "3.2.0", Requires: []string{entry}}}
-		_, _, err := Bounds(boundsFixture, nil, locked, nil, DistEnvs("3.15.2"))
+		_, _, err := Bounds(boundsFixture, nil, locked, nil, nil, DistEnvs("3.15.2"))
 		if err == nil || !strings.Contains(err.Error(), "comicapi 3.2.0") || !strings.Contains(err.Error(), "pins.txt") {
 			t.Errorf("Bounds() with %q = %v; want an error naming comicapi 3.2.0, and what to change in pins.txt", entry, err)
 		}
@@ -172,7 +202,7 @@ func TestBoundsBadSpecifier(t *testing.T) {
 	// Each form PEP 440 allows is read
 	for _, entry := range []string{"pycountry~=2.10", "pycountry==1.*", "pycountry!=2.0.*,<3", "pycountry>=2.5.0.dev0,<3", "pycountry<4.0.0rc1"} {
 		locked := []Locked{{Name: "comicapi", Version: "3.2.0", Requires: []string{entry}}}
-		if _, _, err := Bounds(boundsFixture, nil, locked, nil, DistEnvs("3.15.2")); err != nil {
+		if _, _, err := Bounds(boundsFixture, nil, locked, nil, nil, DistEnvs("3.15.2")); err != nil {
 			t.Errorf("Bounds() with %q = %v; want it read", entry, err)
 		}
 	}

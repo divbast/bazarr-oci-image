@@ -4,7 +4,7 @@
 # ruff, for the Python layer's own code: every rule, as golangci.yml holds
 # the Go code, but for the few that contradict another or ruff format.
 # Each ignore says why; a suppression in the code says why beside it.
-target-version = "py315"
+target-version = "py313"
 line-length = 120
 
 [lint]
@@ -21,9 +21,12 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-# The demo is a script the image runs by its path, not a package anything
-# imports, so it has no __init__.py
-"app/server.py" = ["INP001"]
+# The build's check on Bazarr's vendored libraries, and its test, are
+# scripts the build runs by their paths, so they have no __init__.py
+"build/replace_libs.py" = ["INP001"]
+# The test is the standard library's unittest, as the build venv that runs
+# it has no pytest, so its assertions are unittest's, not pytest's assert
+"build/test_replace_libs.py" = ["INP001", "PT009"]
 
 [lint.flake8-copyright]
 # Every file's notice is its REUSE header

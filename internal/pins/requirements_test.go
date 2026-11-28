@@ -154,6 +154,7 @@ func TestParsePinsRefuses(t *testing.T) {
 		{"range", "# builds cffi from source\nsetuptools>=82\n", "setuptools>=82"},
 		{"twice", "# builds cffi from source\nsetuptools==82.0.1\n# builds PyYAML from source\nsetuptools==82.0.0\n", "twice"},
 		{"dangling", "# builds cffi from source\n", "line 1"},
+		{"unknown-kind-names-kinds", "# because\nsix==1.17.0\n", "replaces upstream's vendored copy"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -186,5 +187,93 @@ func TestVersionOrder(t *testing.T) {
 	}
 	if _, err := Satisfies("50.0.2", "~=50.0"); err == nil {
 		t.Error("Satisfies with ~=: nil error, want one naming the operator")
+	}
+}
+
+// TestParseRequirementsOptions is a per-line option after a requirement:
+// --only-binary, which asks pip for a package's wheel and never its
+// source, is dropped and recorded, since the image builds every package
+// with C code from source; any other is refused.
+func TestParseRequirementsOptions(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]Requirement{
+		"Pillow>=9.0.0 --only-binary=Pillow\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"},
+		"# a comment\nPillow>=9.0.0 --only-binary=Pillow  # the image's own\n": {
+			Name: "Pillow", Specifier: ">=9.0.0", Line: 2, Dropped: "--only-binary=Pillow",
+		},
+		"Pillow>=9.0.0 ; sys_platform == 'linux' --only-binary=Pillow\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"},
+		"Pillow>=9.0.0\n": {Name: "Pillow", Specifier: ">=9.0.0", Line: 1},
+	} {
+		reqs, err := ParseRequirements(strings.NewReader(text), linux315)
+		if err != nil || len(reqs) != 1 || reqs[0] != want {
+			t.Errorf("ParseRequirements(%q) = %+v, %v; want %+v alone", text, reqs, err, want)
+		}
+	}
+	reqs, err := ParseRequirements(strings.NewReader("Pillow>=9.0.0 ; sys_platform == 'win32' --only-binary=Pillow\n"), linux315)
+	if err != nil || len(reqs) != 0 {
+		t.Errorf("ParseRequirements of a Windows-only line = %+v, %v; want none", reqs, err)
+	}
+	for _, text := range []string{
+		"six==1.17.0 --hash=sha256:0000\n",
+		"six==1.17.0 --only-binary=six --hash=sha256:0000\n",
+		"six==1.17.0 --no-binary=six\n",
+		"six==1.17.0 --only-binary\n",
+	} {
+		_, err = ParseRequirements(strings.NewReader(text), linux315)
+		if err == nil || !strings.Contains(err.Error(), "line 1") || !strings.Contains(err.Error(), "--") {
+			t.Errorf("ParseRequirements(%q) = %v, want an error naming line 1 and the option", text, err)
+		}
+	}
+
+	// The lock's comment for the package says what was dropped
+	pins, err := ParsePins(strings.NewReader("# upstream leaves it unpinned: Pillow>=9.0.0\nPillow==13.0.0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Merge([]Requirement{{Name: "Pillow", Specifier: ">=9.0.0", Line: 1, Dropped: "--only-binary=Pillow"}}, pins)
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].Why, "--only-binary=Pillow") {
+		t.Errorf("Merge() = %+v, %v; want Pillow, its comment naming the dropped --only-binary=Pillow", got, err)
+	}
+}
+
+// TestVendoredPins is pins.txt's KindVendored pins: releases that replace
+// copies of packages upstream carries in its own tree. They are none of
+// the image's packages, which Merge gives, but Vendored's, in pins.txt's
+// order; and one that upstream's requirements name too is refused, since
+// the two would be the same package installed twice.
+func TestVendoredPins(t *testing.T) {
+	t.Parallel()
+	reqs := upstream(t)
+	const vendored = "\n# replaces upstream's vendored copy, with the release that fixes the advisories the scan reports\nurllib3==2.8.0\n" +
+		"\n# replaces upstream's vendored copy, built as pure Python\nmsgpack==1.2.4\n"
+	pins, err := ParsePins(strings.NewReader(pinsText + vendored))
+	if err != nil {
+		t.Fatalf("ParsePins() = %v", err)
+	}
+	got, err := Merge(reqs, pins)
+	if err != nil {
+		t.Fatalf("Merge() = %v", err)
+	}
+	if slices.ContainsFunc(got, func(p Pinned) bool { return p.Name == "urllib3" || p.Name == "msgpack" }) {
+		t.Errorf("Merge() = %+v; want no vendored replacement among the image's packages", got)
+	}
+	want := []Pinned{
+		{Name: "urllib3", Version: "2.8.0", Why: "pins.txt: replaces upstream's vendored copy, with the release that fixes the advisories the scan reports"},
+		{Name: "msgpack", Version: "1.2.4", Why: "pins.txt: replaces upstream's vendored copy, built as pure Python"},
+	}
+	if v := Vendored(pins); !slices.Equal(v, want) {
+		t.Errorf("Vendored() = %+v, want %+v", v, want)
+	}
+	if b := Build(pins); len(b) != 1 || b[0].Name != "setuptools" {
+		t.Errorf("Build() = %+v, want setuptools alone", b)
+	}
+
+	// six is in upstream's requirements
+	pins, err = ParsePins(strings.NewReader(pinsText + "\n# replaces upstream's vendored copy\nsix==1.17.0\n"))
+	if err != nil {
+		t.Fatalf("ParsePins() = %v", err)
+	}
+	if _, err = Merge(reqs, pins); err == nil || !strings.Contains(err.Error(), "pins.txt line 11 replaces upstream's vendored copy of six, which upstream's requirements ask for too") {
+		t.Errorf("Merge() with a vendored pin upstream's list names = %v; want an error naming the line and six", err)
 	}
 }

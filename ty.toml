@@ -4,7 +4,7 @@
 # ty, for the Python layer's own code, checked against the Python the
 # runtime image runs, with every warning an error.
 [environment]
-python-version = "3.15"
+python-version = "3.13"
 
 [terminal]
 error-on-warning = true

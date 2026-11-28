@@ -73,6 +73,14 @@ python-lint:
     ruff format --no-cache --check . && ruff check --no-cache . && ty check .
     go run ./cmd/divbast-pins -check
 
+# Make the acceptance suite's media fixtures in test/fixtures/Containerfile's
+# build stage, never on the host, and write them to test/fixtures/media.
+# The build fetches FFmpeg's source and a recording from archive.org, so it
+# needs the network and a dhi.io login. subs.rar is not made there:
+# test/fixtures/make-fixtures.sh says how it was made
+fixtures:
+    {{ ENGINE }} build -f test/fixtures/Containerfile --output type=local,dest=test/fixtures/media test/fixtures
+
 # Every gate. Run before committing
 ci:
     {{ just_executable() }} lint test archive scan

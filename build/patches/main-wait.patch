@@ -1,0 +1,47 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+Wait for the request thread that shuts Bazarr down, or restarts it.
+
+The UI's Shutdown and Restart call Server.shutdown() and restart() in
+app/server.py from a waitress request thread: they close the database
+and the web server, then write the stop or restart file and call
+os._exit (utilities/central.py). Closing the web server ends the main
+thread's server.run(), and so main.py, whose last line is
+webserver.start(). waitress's request threads are daemon threads, so
+the interpreter can end before that thread has written its file, and
+the launcher, finding none, exits 150 rather than restart Bazarr or
+exit 0.
+
+This has the main thread wait until a waitress thread ends the process
+with os._exit, or 5 s pass. After a Shutdown or Restart, the threads
+still alive are the ones still serving a request, the shutdown or
+restart thread among them, so the process ends the moment that thread
+reaches os._exit, with the file written. When start() returns for any
+other reason, such as a crash in the web server that start() catches,
+the idle waitress threads are still alive, so the process ends 5 s
+later than it would have without the wait. The exit code does not
+change: the launcher takes it from the stop file alone.
+
+--- a/bazarr/main.py
++++ b/bazarr/main.py
+@@ -101,3 +101,19 @@
+ 
+ if __name__ == "__main__":
+     webserver.start()
++    # divbast: the UI's Shutdown and Restart close the web server from one
++    # of waitress's request threads, which then writes Bazarr's stop or
++    # restart file and ends the process. Closing the web server also ends
++    # start() above, and without this wait the interpreter could end with
++    # this thread first, taking that daemon thread with it before it wrote
++    # the file: the launcher then finds none, and exits 150. So wait until
++    # a waitress thread ends the process with os._exit, or 5 s pass, then
++    # end as upstream does. When start() returns for another reason, the
++    # idle waitress threads keep the wait to its full 5 s; the exit code
++    # does not change, since the launcher reads it from the stop file.
++    import threading
++    import time
++    _deadline = time.monotonic() + 5
++    for _thread in threading.enumerate():
++        if _thread.name.startswith("waitress-"):
++            _thread.join(max(0.0, _deadline - time.monotonic()))

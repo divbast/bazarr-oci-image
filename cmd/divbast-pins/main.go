@@ -13,8 +13,13 @@
 //   - python/requirements.in: the app's own requirements, or one -r line
 //     naming its upstream's requirements.txt by an https URL at a full
 //     commit, written with the Containerfile's ARGs as ${NAME}, such as
-//     -r https://raw.githubusercontent.com/<owner>/<app>/${APP_COMMIT}/requirements.txt;
-//   - python/pins.txt, each pin under a comment saying why it is there.
+//     -r https://raw.githubusercontent.com/<owner>/<app>/${APP_COMMIT}/requirements.txt,
+//     or both, the app's own beside the upstream's. A per-line
+//     --only-binary in either is dropped, with a note: the lock takes the
+//     source release of every package with C code;
+//   - python/pins.txt, each pin under a comment saying why it is there,
+//     among them the releases that replace the copies of packages upstream
+//     carries in its own tree, under "# replaces upstream's vendored copy".
 //
 // It fetches that requirements.txt, when requirements.in names one, and
 // each package's release from PyPI, and writes:
@@ -24,11 +29,14 @@
 //     Rust code, of its source release, which the build compiles;
 //   - python/build.lock: the build backends pins.txt names, with the
 //     sha256 of each wheel a build stage may install;
-//   - python/files.txt: every file of both locks, by its sha256 and URL,
-//     which the build fetches and checks before pip reads anything;
+//   - python/vendored.lock: those replacements, each as requirements.lock
+//     takes a package, which the build installs over upstream's copies,
+//     never among the image's own packages;
+//   - python/files.txt: every file of the three locks, by its sha256 and
+//     URL, which the build fetches and checks before pip reads anything;
 //   - python/renovate-bounds.json: a Renovate preset, which the app's
 //     renovate.json extends, with a rule for each pin of pins.txt that
-//     upstream or a package of either lock bounds from above, as pip check
+//     upstream or a package of its own lock bounds from above, as pip check
 //     reads the packages' requirements, so Renovate proposes no version of
 //     it the build would refuse.
 //

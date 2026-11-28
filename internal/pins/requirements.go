@@ -22,6 +22,9 @@ type Requirement struct {
 	Specifier string
 	// Line is where the file says so.
 	Line int
+	// Dropped is the per-line option the file gives after the
+	// requirement and this tool leaves out, "--only-binary=Pillow", or "".
+	Dropped string
 }
 
 // Pinned returns the version r pins, when it is one ==.
@@ -33,17 +36,54 @@ func (r Requirement) Pinned() (string, bool) {
 	return v, true
 }
 
+// droppedNote is what the lock's comment for r adds when the file gave
+// r an option this tool left out, or "".
+func (r Requirement) droppedNote() string {
+	if r.Dropped == "" {
+		return ""
+	}
+	return "; upstream's " + r.Dropped + " is dropped"
+}
+
 // reqName is the name at the start of a requirement.
 var reqName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*`)
+
+// lineOptions are the per-line options after a requirement, from the
+// first " --" on.
+var lineOptions = regexp.MustCompile(`\s--\S`)
+
+// onlyBinary is the one per-line option cutOptions drops: it asks pip for
+// a package's wheel, never its source, and the image builds every package
+// with C code from source, as ChooseFiles picks.
+var onlyBinary = regexp.MustCompile(`^--only-binary=\S+$`)
+
+// cutOptions returns line without the per-line options after its
+// requirement, and those options, when each is --only-binary=<names>. Any
+// other option is an error: it would change what pip installs, and this
+// tool would not say so.
+func cutOptions(line string) (rest, dropped string, err error) {
+	loc := lineOptions.FindStringIndex(line)
+	if loc == nil {
+		return line, "", nil
+	}
+	opts := strings.Fields(line[loc[0]:])
+	for _, o := range opts {
+		if !onlyBinary.MatchString(o) {
+			return "", "", fmt.Errorf("%q gives the option %s, which this tool does not read: it drops --only-binary=<names> alone", line, o)
+		}
+	}
+	return strings.TrimSpace(line[:loc[0]]), strings.Join(opts, " "), nil
+}
 
 // ParseRequirements reads a pip requirements file, as an upstream's
 // requirements.txt writes one, for the platform env: each line a package
 // with a version or a range, or none, a comment after '#', and an
 // environment marker after ';'. A line whose marker is false for env is
 // left out. A package named by a line with no version and a line that
-// pins it, as some name a package for older Pythons, is the pin. An
-// option, an include, a URL, extras, or one package pinned twice is an
-// error.
+// pins it, as some name a package for older Pythons, is the pin. A
+// per-line --only-binary is dropped, and the requirement's Dropped says
+// so. Any other option, an include, a URL, extras, or one package pinned
+// twice is an error.
 func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 	var reqs []Requirement
 	at := map[string]int{}
@@ -54,12 +94,16 @@ func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 		if line == "" {
 			continue
 		}
+		if strings.HasPrefix(line, "-") {
+			return nil, fmt.Errorf("line %d: %q is an option, which this tool does not read", n, line)
+		}
+		line, dropped, err := cutOptions(line)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", n, err)
+		}
 		spec, marker, hasMarker := strings.Cut(line, ";")
 		spec = strings.TrimSpace(spec)
-		switch {
-		case strings.HasPrefix(line, "-"):
-			return nil, fmt.Errorf("line %d: %q is an option, which this tool does not read", n, line)
-		case strings.Contains(spec, "@"):
+		if strings.Contains(spec, "@") {
 			return nil, fmt.Errorf("line %d: %q names a URL (@), which this tool does not read", n, line)
 		}
 		if hasMarker {
@@ -76,7 +120,7 @@ func ParseRequirements(r io.Reader, env MarkerEnv) ([]Requirement, error) {
 		if name == "" || strings.HasPrefix(rest, "[") {
 			return nil, fmt.Errorf("line %d: %q is no package name with a version this tool reads", n, line)
 		}
-		req := Requirement{Name: name, Specifier: rest, Line: n}
+		req := Requirement{Name: name, Specifier: rest, Line: n, Dropped: dropped}
 		key := Normalize(name)
 		i, seen := at[key]
 		if !seen {
@@ -108,14 +152,18 @@ const (
 	// KindBuild is a build backend, or one of its own requirements, which
 	// a source build needs and the image never ships.
 	KindBuild = "builds "
+	// KindVendored is a release that replaces the copy of a package
+	// upstream carries in its own tree, as Bazarr does in libs/, which the
+	// image installs over that copy, and never among its own packages.
+	KindVendored = "replaces upstream's vendored copy"
 )
 
 // Pin is one line of pins.txt: a package at one version, and the comment
 // above it, which says why the line is there.
 type Pin struct {
 	Name, Version string
-	// Kind is KindUnpinned, KindNeeded or KindBuild, and Note the whole
-	// comment.
+	// Kind is KindUnpinned, KindNeeded, KindBuild or KindVendored, and
+	// Note the whole comment.
 	Kind, Note string
 	Line       int
 }
@@ -124,8 +172,8 @@ type Pin struct {
 var pinLine = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9.!+_-]+)$`)
 
 // ParsePins reads pins.txt: each line a package==version, under a comment
-// that says which kind of pin it is, from KindUnpinned, KindNeeded and
-// KindBuild. A pin with no such comment, a comment with no pin under it, a
+// that says which kind of pin it is, from KindUnpinned, KindNeeded,
+// KindBuild and KindVendored. A pin with no such comment, a comment with no pin under it, a
 // range, or a package pinned twice is an error.
 func ParsePins(r io.Reader) ([]Pin, error) {
 	var pins []Pin
@@ -150,17 +198,19 @@ func ParsePins(r io.Reader) ([]Pin, error) {
 				return nil, fmt.Errorf("pins.txt line %d: %q is not one package==version", n, line)
 			}
 			if note == "" {
-				return nil, fmt.Errorf("pins.txt line %d: %s needs a comment above it saying why: %q, %q or %q",
-					n, line, "# "+KindUnpinned+"<requirement>", "# "+KindNeeded+"<package>", "# "+KindBuild+"<packages> from source")
+				return nil, fmt.Errorf("pins.txt line %d: %s needs a comment above it saying why: %q, %q, %q or %q",
+					n, line, "# "+KindUnpinned+"<requirement>", "# "+KindNeeded+"<package>", "# "+KindBuild+"<packages> from source",
+					"# "+KindVendored+", <why>")
 			}
 			kind := ""
-			for _, k := range []string{KindUnpinned, KindNeeded, KindBuild} {
+			for _, k := range []string{KindUnpinned, KindNeeded, KindBuild, KindVendored} {
 				if strings.HasPrefix(note, k) {
 					kind = k
 				}
 			}
 			if kind == "" {
-				return nil, fmt.Errorf("pins.txt line %d: the comment %q says none of %q, %q or %q", noteLine, note, KindUnpinned, KindNeeded, KindBuild)
+				return nil, fmt.Errorf("pins.txt line %d: the comment %q says none of %q, %q, %q or %q",
+					noteLine, note, KindUnpinned, KindNeeded, KindBuild, KindVendored)
 			}
 			if first, ok := seen[Normalize(m[1])]; ok {
 				return nil, fmt.Errorf("pins.txt line %d: %s is pinned twice, here and on line %d", n, m[1], first)
@@ -187,12 +237,19 @@ type Pinned struct {
 // Merge gives each package of reqs, upstream's, its version: upstream's
 // own pin, which nothing in pins overrides, or else the KindUnpinned pin
 // for it, which must name upstream's requirement as upstream writes it and
-// meet it. Each KindNeeded pin is added. Every mismatch between the two is
-// an error, all of them joined, each saying what to change.
+// meet it. Each KindNeeded pin is added. A KindVendored pin is none of
+// these, and one for a package reqs name is an error: the image would hold
+// that package twice. Every mismatch between the two is an error, all of
+// them joined, each saying what to change.
 func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 	byName := map[string]Pin{}
+	vendored := map[string]Pin{}
 	for _, p := range pins {
-		if p.Kind != KindBuild {
+		switch p.Kind {
+		case KindBuild:
+		case KindVendored:
+			vendored[Normalize(p.Name)] = p
+		default:
 			byName[Normalize(p.Name)] = p
 		}
 	}
@@ -203,13 +260,18 @@ func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 	)
 	for _, r := range reqs {
 		key := Normalize(r.Name)
+		if v, ok := vendored[key]; ok {
+			errs = append(errs, fmt.Errorf("pins.txt line %d replaces upstream's vendored copy of %s, which upstream's requirements ask for too: "+
+				"pin it once, as one kind or the other", v.Line, r.Name))
+			continue
+		}
 		p, pinned := byName[key]
 		used[key] = true
 		if v, ok := r.Pinned(); ok {
 			if pinned {
 				errs = append(errs, fmt.Errorf("%s is pinned by upstream at %s, and upstream's pin stands: remove pins.txt line %d", r.Name, v, p.Line))
 			}
-			out = append(out, Pinned{Name: r.Name, Version: v, Why: "pinned by upstream", Upstream: true})
+			out = append(out, Pinned{Name: r.Name, Version: v, Why: "pinned by upstream" + r.droppedNote(), Upstream: true})
 			continue
 		}
 		want := r.Name + r.Specifier
@@ -239,7 +301,7 @@ func Merge(reqs []Requirement, pins []Pin) ([]Pinned, error) {
 		if r.Specifier == "" {
 			why = "pins.txt: upstream leaves it unpinned"
 		}
-		out = append(out, Pinned{Name: r.Name, Version: p.Version, Why: why})
+		out = append(out, Pinned{Name: r.Name, Version: p.Version, Why: why + r.droppedNote()})
 	}
 	for _, p := range pins {
 		key := Normalize(p.Name)
@@ -260,6 +322,18 @@ func Build(pins []Pin) []Pinned {
 	var out []Pinned
 	for _, p := range pins {
 		if p.Kind == KindBuild {
+			out = append(out, Pinned{Name: p.Name, Version: p.Version, Why: "pins.txt: " + p.Note})
+		}
+	}
+	return out
+}
+
+// Vendored is pins' releases that replace upstream's vendored copies: the
+// KindVendored pins, each at its version, in pins.txt's order.
+func Vendored(pins []Pin) []Pinned {
+	var out []Pinned
+	for _, p := range pins {
+		if p.Kind == KindVendored {
 			out = append(out, Pinned{Name: p.Name, Version: p.Version, Why: "pins.txt: " + p.Note})
 		}
 	}

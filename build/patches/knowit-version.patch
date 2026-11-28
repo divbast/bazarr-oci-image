@@ -1,0 +1,44 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+Give each MediaInfo version query its own buffer.
+
+This changes a bundled library's code: knowit, which Bazarr vendors in
+libs/knowit. Its MediaInfo provider reads MediaInfoLib's version, when
+it is first set up, with MediaInfo_Option(None, "Info_Version", "").
+With a NULL handle, MediaInfoLib (MediaInfoDLL.cpp) writes the answer
+into one buffer the whole process shares, outside its lock, and returns
+a pointer into it. Bazarr's Sonarr and Radarr syncs start together, in
+two threads, and each one's first analysis sets knowit up, so the two
+version queries can overlap: one thread then reads a buffer the other is
+rewriting, ctypes raises ValueError on the garbage, knowit's analysis
+fails, and Bazarr stores that file with no embedded subtitles, until the
+file changes or the disk is scanned again.
+
+This asks through the handle pymediainfo's _get_library has just opened
+for this caller, which has a buffer of its own, and then closes and
+deletes that handle, which knowit otherwise leaves open. The version it
+reads is the same.
+
+diff --git a/libs/knowit/providers/mediainfo.py b/libs/knowit/providers/mediainfo.py
+index 2a06abc..b280887 100644
+--- a/libs/knowit/providers/mediainfo.py
++++ b/libs/knowit/providers/mediainfo.py
+@@ -194,7 +194,16 @@ class MediaInfoCTypesExecutor(MediaInfoExecutor):
+                 lib, handle, lib_version_str, lib_version = MediaInfo._get_library(candidate)
+                 lib.MediaInfo_Option.argtypes = [c_void_p, c_wchar_p, c_wchar_p]
+                 lib.MediaInfo_Option.restype = c_wchar_p
+-                version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, "Info_Version", ""))
++                # divbast: ask through the handle _get_library opened, which
++                # gives this caller a buffer of its own, then free it. With
++                # None, MediaInfoLib answers every caller in one buffer it
++                # shares, outside its lock, so two threads asking at once
++                # can read each other's half-written answer.
++                try:
++                    version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(handle, "Info_Version", ""))
++                finally:
++                    lib.MediaInfo_Close(handle)
++                    lib.MediaInfo_Delete(handle)
+ 
+                 logger.debug('MediaInfo library detected: %s (v%s)', candidate, '.'.join(map(str, version)))
+                 return MediaInfoCTypesExecutor(candidate, version)

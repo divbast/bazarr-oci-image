@@ -8,21 +8,48 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Each package==version line of python/pins.txt, from PyPI: what the app's requirements leave unpinned, what a pinned package needs that they leave out, and the build backends the source builds need. go run ./cmd/divbast-pins regenerates the locks from them in the same PR. Renovate's own Python managers stay off python/, by the app preset.",
+      "description": "ARG BAZARR_VERSION and the ARG BAZARR_COMMIT beneath it, captured together so one PR moves both, from Bazarr's GitHub releases, stable ones only: Bazarr publishes a beta nearly every day, and the image follows none of them. The digest is the commit the tag names, which the fetch stage checks out and asserts the tag still names. github-releases looks that commit up by the tag's own name, v1.6.2, so currentValueTemplate adds the v to the version Renovate compares, and autoReplaceStringTemplate takes it off again when it writes the ARG back; stripping the v with extractVersion instead would leave Renovate looking for a tag named 1.6.2, which does not exist, and it would drop the update. The versioning reads v1.6.2 as a release and v1.6.3-beta.2 as a pre-release. The new commit also moves test/upstream's reading of upstream's files. The two ARGs must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": ["ARG BAZARR_VERSION=(?<currentValue>\\S+)\\nARG BAZARR_COMMIT=(?<currentDigest>[0-9a-f]{40})"],
+      "depNameTemplate": "morpheus65535/bazarr",
+      "datasourceTemplate": "github-releases",
+      "currentValueTemplate": "v{{{currentValue}}}",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?<prerelease>-beta\\.\\d+)?$",
+      "autoReplaceStringTemplate": "ARG BAZARR_VERSION={{{replace '^v' '' newValue}}}\nARG BAZARR_COMMIT={{{newDigest}}}"
+    },
+    {
+      "customType": "regex",
+      "description": "Each package==version line of python/pins.txt, from PyPI: what the app's requirements leave unpinned, what a pinned package needs that they leave out, the build backends the source builds need, and the releases that replace the copies Bazarr vendors in libs/. go run ./cmd/divbast-pins regenerates the locks from them in the same PR. Renovate's own Python managers stay off python/, by the app preset.",
       "managerFilePatterns": ["/^python/pins\\.txt$/"],
       "matchStrings": ["(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)==(?<currentValue>\\S+)"],
       "datasourceTemplate": "pypi"
     },
     {
       "customType": "regex",
-      "description": "The packages the toolchain stage installs, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one the stage's apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as rustc and cargo, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
+      "description": "The packages the Containerfile's toolchain and runtimelibs stages install, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as rustc, cargo and libpq, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
       "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=]*) \\\\"],
+      "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=;]*) \\\\"],
       "datasourceTemplate": "deb",
       "registryUrlTemplate": "https://dhi.io/deb/debian/main?suite=trixie&components=main&binaryArch=amd64"
     }
   ],
   "packageRules": [
+    {
+      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at the major of the libpq Bazarr's psycopg2 is built against, DHI's libpq-dev in the Containerfile, now 18. Lift this when that libpq moves to a new major.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "test/fixtures/Containerfile's image and package pins are the record of what made the committed fixtures, which nothing in CI builds. Renovate reads that file, as it reads every Containerfile, but proposes no update for it: its pins move only when `just fixtures` remakes the fixtures, by hand. This rule adds to divbast/renovate-config's rules, and leaves its ignorePaths as they are.",
+      "matchFileNames": ["test/fixtures/**"],
+      "enabled": false
+    },
+    {
+      "description": "Bazarr's stable releases only, never its daily betas.",
+      "matchDepNames": ["morpheus65535/bazarr"],
+      "ignoreUnstable": true
+    },
     {
       "description": "A pin in python/pins.txt moves the locks with it, regenerated by the repository's own command, which ci's Renovate allows.",
       "matchManagers": ["custom.regex"],
@@ -36,7 +63,34 @@
       }
     },
     {
-      "description": "The toolchain stage's packages move together, in one pull request, and merge once every check passes.",
+      "description": "Bazarr's stable release supports Python up to 3.13 (bazarr.py), so the Python images stay on 3.13 and take each 3.13 release. It is a regular expression, not a range such as <3.14: Renovate's docker versioning reads no ranges, so Renovate reads one by npm's rules, where a tag such as 3.13.18-debian13 is a pre-release, and a range takes no pre-release, so <3.14 held back every Python image. Lift this when a stable Bazarr raises that limit; test/upstream checks it.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["dhi.io/python"],
+      "groupName": "DHI Python",
+      "allowedVersions": "/^3\\.13\\./"
+    },
+    {
+      "description": "Bazarr builds its frontend on the Node major its frontend/.nvmrc names, 24 at v1.6.2, so the frontend stage's Node image stays on that major and takes each release of it. Move this with .nvmrc, when a stable Bazarr changes it; test/upstream checks the two agree.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["dhi.io/node"],
+      "allowedVersions": "/^24\\./"
+    },
+    {
+      "description": "lxml and Cython move together, in one pull request. The build compiles lxml from source with Cython, and each lxml release names the Cython range its build needs: lxml 6.2.0 asks for Cython>=3.3.2. That range is in lxml's source release alone, which python/renovate-bounds.json does not read. The build installs with --check-build-dependencies, which fails on a Cython outside the range, so a pull request that leaves the two out of step goes red, visibly, and is never merged.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["lxml", "cython"],
+      "groupName": "lxml and Cython"
+    },
+    {
+      "description": "urllib3 replaces the copy in Bazarr's libs/ (python/vendored.lock), where requests 2.34.2 asks for urllib3<3,>=1.26, and the build fails on a vendored package's requirement the replacement does not meet. python/renovate-bounds.json reads the requirements of the locks' own packages, not those of the packages Bazarr vendors. Lift this when the requests in Bazarr's libs/ takes urllib3 3.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["urllib3"],
+      "allowedVersions": "<3"
+    },
+    {
+      "description": "The packages the toolchain and runtimelibs stages install move together, in one pull request, and merge once every check passes.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["deb"],
       "groupName": "DHI build packages",

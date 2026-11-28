@@ -1,0 +1,82 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+Let running jobs end before Bazarr closes its database on a stop.
+
+On SIGINT, Server.interrupt_handler in app/server.py calls shutdown(),
+which closes the database (close_database: close_all_sessions and
+engine.dispose), then the web server, then writes the stop file and
+calls os._exit. The job queue's threads (app/jobs_queue.py) and the
+scheduler's go on running meanwhile. A sync's post-processing queries
+the database as it closes, and the process can end in SQLite's C code
+with a segmentation fault: no stop file is written, so the launcher
+exits 150, its code for a child that ended unexpectedly, and the
+write-ahead log is left behind. A job that survives reopens a
+connection, which os._exit never closes, and leaves the log too.
+
+This has the handler first stop the scheduler, without waiting, and
+empty the job queue's pending jobs, so nothing more starts, then wait
+until no thread runs a job, the queue lists none running (a job the UI
+force-starts runs in a request thread), and the scheduler lists no
+running task, for JOBS_STOP_WAIT, 2 s, at most. Then upstream's shutdown
+runs as before. Any error in the wait is logged and passed over, so the
+patch can never make a stop worse than upstream's.
+The launcher reads the stop file every 5 s, so a stop takes up to 2 s
+more than before, inside the 9 s the image gives it. The UI's Shutdown
+and Restart are left as they are.
+
+diff --git a/bazarr/app/server.py b/bazarr/app/server.py
+index 35434b2..84a0684 100644
+--- a/bazarr/app/server.py
++++ b/bazarr/app/server.py
+@@ -78,6 +78,8 @@ class Server:
+         if not self.interrupted:
+             # ignore user hammering Ctrl-C; we heard you the first time!
+             self.interrupted = True
++            # divbast: let what runs end before the database closes
++            stop_jobs(JOBS_STOP_WAIT)
+             self.shutdown(EXIT_INTERRUPT)
+ 
+     def start(self):
+@@ -112,4 +114,41 @@ class Server:
+         restart_bazarr()
+ 
+ 
++# divbast: on a stop, the job queue's threads and the scheduler's go on
++# running while the database closes, and a job that queries it then can
++# end the process in SQLite's C code, before the stop file is written: the
++# launcher then exits 150, and the write-ahead log is left behind. So a
++# stop first starts nothing more, then waits, JOBS_STOP_WAIT seconds at
++# most, for the jobs that run to end: those the job queue's threads run,
++# and one a request thread runs when the UI forces a pending job to start,
++# which the queue lists as running all the same. The launcher looks for
++# the stop file every 5 s, on top of this, and the image gives a stop 9 s
++# in all. A job still running after that is left to upstream's close, and
++# a wait that fails is logged and left too, so that it never makes a stop
++# worse than upstream's own.
++JOBS_STOP_WAIT = 2
++
++
++def stop_jobs(timeout):
++    import threading
++    import time
++
++    try:
++        from app.jobs_queue import jobs_queue
++        from app.scheduler import scheduler
++
++        scheduler.aps_scheduler.shutdown(wait=False)
++        with jobs_queue._queue_lock:
++            jobs_queue.jobs_pending_queue.clear()
++        deadline = time.monotonic() + timeout
++        while time.monotonic() < deadline:
++            running = [t for t in threading.enumerate() if getattr(t, "_target", None) == jobs_queue._run_job]
++            if not running and not jobs_queue.jobs_running_queue and not scheduler.get_running_tasks():
++                return
++            time.sleep(0.1)
++        logging.warning(f"BAZARR is stopping with jobs still running after {timeout} s")
++    except Exception:
++        logging.exception("BAZARR could not wait for its jobs before stopping")
++
++
+ webserver = Server()
