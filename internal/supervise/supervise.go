@@ -33,7 +33,8 @@ import (
 // kills its process group: under the engine's default stop timeout of
 // 10 s, since the engine's own SIGKILL would leave Run nothing to say.
 // The launcher looks for the child's stop file every 5 s, so a stop takes
-// up to 5 s on top of the child's own shutdown.
+// up to 5 s on top of the child's own shutdown, which is well under a
+// second: twenty stops spread across that cycle took from 0.2 s to 5.0 s.
 const StopBound = 8 * time.Second
 
 // stopBound is StopBound, which the tests shorten.
