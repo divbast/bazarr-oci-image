@@ -6,10 +6,11 @@
 # by its stage name, and Renovate's dockerfile manager reads it as it reads
 # any Dockerfile, so the pins move as the Containerfile's do.
 
-# TestPostgres's database: Docker's hardened PostgreSQL, at 18, the major
-# DHI's libpq, which Bazarr's psycopg2 is built against, is. Its Alpine
-# build, which DHI rebuilds less often: when this was pinned, the Debian
-# build's one digest was younger than the three days every external input
-# waits, and the tag names no older one. The database runs in a container
-# of its own, so its libc is its own.
-FROM dhi.io/postgres:18.7-alpine3.24@sha256:1aac9fc413387ff382fa3d52b6646d0dc97f6e555699b6a8511398f1cf91d30b AS postgres
+# TestPostgres's database: PostgreSQL's official image, at 18, the major
+# DHI's libpq, which Bazarr's psycopg2 is built against, is, on Debian 13
+# as the image is. Not Docker's hardened one: divbast/ci's test jobs run
+# with no registry login, by design, since they run the image under test
+# alone, and dhi.io refuses an anonymous pull; docker.io's official images
+# take one. It takes the same POSTGRES_USER, POSTGRES_PASSWORD and
+# POSTGRES_DB, and drops from root to its postgres user itself.
+FROM docker.io/library/postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS postgres

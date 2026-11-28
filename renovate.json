@@ -35,6 +35,12 @@
   ],
   "packageRules": [
     {
+      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at the major of the libpq Bazarr's psycopg2 is built against, DHI's libpq-dev in the Containerfile, now 18. Lift this when that libpq moves to a new major.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<19"
+    },
+    {
       "description": "test/fixtures/Containerfile's image and package pins are the record of what made the committed fixtures, which nothing in CI builds. Renovate reads that file, as it reads every Containerfile, but proposes no update for it: its pins move only when `just fixtures` remakes the fixtures, by hand. This rule adds to divbast/renovate-config's rules, and leaves its ignorePaths as they are.",
       "matchFileNames": ["test/fixtures/**"],
       "enabled": false
