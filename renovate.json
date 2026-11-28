@@ -5,6 +5,17 @@
     "github>divbast/renovate-config:app",
     "github>divbast/bazarr-oci-image//python/renovate-bounds"
   ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**",
+    "test/fixtures/**"
+  ],
   "customManagers": [
     {
       "customType": "regex",
@@ -34,6 +45,11 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "test/fixtures/Containerfile's image and package pins are the record of what made the committed fixtures, which nothing in CI builds: they move only when `just fixtures` remakes the fixtures, by hand, never on their own. ignorePaths above keeps Renovate out of test/fixtures, and must restate divbast/renovate-config's own list, which it replaces; this rule holds the same files off should they ever be read.",
+      "matchFileNames": ["test/fixtures/**"],
+      "enabled": false
+    },
     {
       "description": "Bazarr's stable releases only, never its daily betas.",
       "matchDepNames": ["morpheus65535/bazarr"],
