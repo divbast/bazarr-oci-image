@@ -63,10 +63,12 @@ var python string
 // configDir is where Bazarr keeps all its state.
 const configDir = "/config"
 
-// writeCheck is the file serve writes and removes in /config, to learn
-// whether Bazarr can write there before Bazarr finds out halfway through
-// its start.
-const writeCheck = ".divbast-write-check"
+// writeCheck names the file serve creates and removes in /config, to
+// learn whether Bazarr can write there before Bazarr finds out halfway
+// through its start. CreateTemp puts a random part where the * is, and
+// creates the file only if no file has that name, so a check file another
+// user left behind can never make a writable /config look unwritable.
+const writeCheck = ".divbast-write-check-*"
 
 // within bounds health's one exchange, inside the HEALTHCHECK's timeout.
 const within = 4 * time.Second
@@ -104,11 +106,7 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		complain(stderr, "built without the image's Python path (-ldflags -X main.python=…)")
 		return 1
 	}
-	check := filepath.Join(dir, writeCheck)
-	err := os.WriteFile(check, nil, 0o600)
-	if err == nil {
-		err = os.Remove(check)
-	}
+	err := writable(dir)
 	if err != nil {
 		complain(stderr, "%s is not writable by uid %d: %v", dir, os.Getuid(), err)
 		return 1
@@ -131,6 +129,20 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		complain(stderr, "%v", err)
 	}
 	return code
+}
+
+// writable creates a file in dir no other has the name of, and removes
+// it.
+func writable(dir string) error {
+	f, err := os.CreateTemp(dir, writeCheck)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(f.Name()) // the close's error says more
+		return err
+	}
+	return os.Remove(f.Name())
 }
 
 // health checks Bazarr, which keeps its state in dir, as package probe

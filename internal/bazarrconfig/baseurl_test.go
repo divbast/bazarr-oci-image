@@ -60,6 +60,28 @@ func TestHealthConfig(t *testing.T) {
 	if got, err := BaseURL(configDir(t, "auth:\n  type: form\n")); got != "" || err != nil {
 		t.Errorf("BaseURL() with no general section = %q, %v; want \"\", nil", got, err)
 	}
+	// Settings of the wrong shape: one plain line naming the file and the
+	// key, never Go's types
+	for _, tt := range []struct{ text, want string }{
+		{"general: foo\n", "general is not a mapping"},
+		{"general:\n  base_url: [a]\n", "general.base_url is not text"},
+		{"general:\n  base_url: {a: b}\n", "general.base_url is not text"},
+		{"general:\n  base_url: 5\n", "general.base_url is not text"},
+		{"- general\n", "the file is not a mapping of settings"},
+	} {
+		dir := configDir(t, tt.text)
+		want := filepath.Join(dir, "config", "config.yaml") + ": " + tt.want
+		if got, err := BaseURL(dir); err == nil || err.Error() != want {
+			t.Errorf("BaseURL() with %q = %q, %v; want the error %q", tt.text, got, err, want)
+		}
+	}
+	// No value is Bazarr's default, none
+	if got, err := BaseURL(configDir(t, "general:\n  base_url:\n")); got != "" || err != nil {
+		t.Errorf("BaseURL() with an empty base_url = %q, %v; want \"\", nil", got, err)
+	}
+	if got, err := BaseURL(configDir(t, "general:\n")); got != "" || err != nil {
+		t.Errorf("BaseURL() with an empty general = %q, %v; want \"\", nil", got, err)
+	}
 	if got, err := BaseURL(configDir(t, "")); got != "" || err != nil {
 		t.Errorf("BaseURL() with an empty config.yaml, as Bazarr first writes it = %q, %v; want \"\", nil", got, err)
 	}

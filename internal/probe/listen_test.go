@@ -5,6 +5,7 @@ package probe
 
 import (
 	"bytes"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,6 +64,8 @@ func TestHealthNeedsEveryAddress(t *testing.T) {
 		tcp       string
 		tcp6      *string
 		wantError string
+		// notSaid must not be in the error: a claim that is false there
+		notSaid string
 	}{
 		{name: "every-address-v6", tcp6: new(tcp6Line(anyV6, "1F90", "0A"))},
 		// Bazarr's default, *, which waitress opens as :: and 0.0.0.0 both
@@ -71,8 +74,25 @@ func TestHealthNeedsEveryAddress(t *testing.T) {
 		{name: "every-address-v4", tcp: tcpListener("00000000")},
 		{name: "every-address-v4-and-v6-file", tcp: tcpListener("00000000"), tcp6: new("")},
 		{name: "loopback-v4", tcp: tcpListener("0100007F"), tcp6: new(""), wantError: "8080 is not listened on every address"},
-		{name: "loopback-v4-named", tcp: tcpListener("0100007F"), tcp6: new(""), wantError: "127.0.0.1"},
-		{name: "loopback-v6", tcp6: new(tcp6Line(loV6, "1F90", "0A")), wantError: "::1"},
+		{name: "loopback-v4-named", tcp: tcpListener("0100007F"), tcp6: new(""), wantError: "Bazarr listens on it only on loopback (127.0.0.1), so nothing outside the container reaches it."},
+		{name: "loopback-v6", tcp6: new(tcp6Line(loV6, "1F90", "0A")), wantError: "Bazarr listens on it only on loopback (::1), so nothing outside the container reaches it."},
+		{name: "loopback-how-to", tcp: tcpListener("0100007F"), wantError: "It must listen on every address: set general.ip in config.yaml, or the address in Bazarr's general settings, to * or 0.0.0.0, and restart the container"},
+		// The container's own address, 172.17.0.2
+		// A published port reaches the container's own address, so saying
+		// nothing outside reaches it would be false; health, which
+		// connects on 127.0.0.1, does not
+		{
+			name: "other-address", tcp: tcpListener("020011AC"), notSaid: "nothing outside",
+			wantError: "Bazarr listens on it only at 172.17.0.2, so it does not answer on the container's other addresses, " +
+				"and the image's health check, which connects on loopback, cannot reach it.",
+		},
+		// Loopback beside another address: health reaches it, so the error
+		// must not say it cannot
+		{
+			name: "loopback-and-other", tcp: tcpListener("0100007F") + tcpListener("020011AC"), notSaid: "health check",
+			wantError: "Bazarr listens on it only at 127.0.0.1, 172.17.0.2, so it does not answer on the container's other addresses. It must",
+		},
+		{name: "other-address-how-to", tcp: tcpListener("020011AC"), wantError: "It must listen on every address: set general.ip"},
 		{name: "other-port", tcp6: new(tcp6Line(anyV6, "1F95", "0A")), wantError: "nothing listens on port 8080"},
 		// A connection to 8080 is no listener
 		{name: "connection-only", tcp6: new(tcp6Line(anyV6, "1F90", "01")), wantError: "nothing listens on port 8080"},
@@ -85,6 +105,8 @@ func TestHealthNeedsEveryAddress(t *testing.T) {
 				t.Errorf("listening() = %v, want nil", err)
 			case tt.wantError != "" && (err == nil || !strings.Contains(err.Error(), tt.wantError)):
 				t.Errorf("listening() = %v, want an error naming %q", err, tt.wantError)
+			case tt.notSaid != "" && strings.Contains(err.Error(), tt.notSaid):
+				t.Errorf("listening() = %v, which must not say %q", err, tt.notSaid)
 			}
 		})
 	}
@@ -105,5 +127,38 @@ func TestHealthNeedsEveryAddress(t *testing.T) {
 	stderr.Reset()
 	if code := Probe(t.Context(), o, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Errorf("Probe() listening on every address = %d, %q; want 0 and nothing", code, stderr.String())
+	}
+}
+
+// TestHealthRefusedSaysWhere: a ping to 127.0.0.1 that is refused because
+// Bazarr listens on another address alone, as a carried-over config.yaml
+// can make it, is reported as the listen line, which says what to change;
+// one refused because nothing listens stays the ping line.
+func TestHealthRefusedSaysWhere(t *testing.T) {
+	t.Parallel()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := "http://" + l.Addr().String()
+	_ = l.Close()
+
+	for _, tt := range []struct {
+		name, tcp, tcp6 string
+		want            string
+	}{
+		{"loopback-v6-only", "", tcp6Line(loV6, "1F90", "0A"), "listen: 8080 is not listened on every address: Bazarr listens on it only on loopback (::1)"},
+		{"container-address-only", tcpListener("020011AC"), "", "listen: 8080 is not listened on every address: Bazarr listens on it only at 172.17.0.2"},
+		{"nothing", "", "", "ping: "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var stderr bytes.Buffer
+			o := Options{Origin: refused, Within: time.Second, Port: 8080, Proc: proc(t, tt.tcp, new(tt.tcp6))}
+			code := Probe(t.Context(), o, &stderr)
+			if code != 1 || !strings.HasPrefix(stderr.String(), tt.want) || strings.Count(stderr.String(), "\n") != 1 {
+				t.Errorf("Probe() with the ping refused = %d, %q; want 1 and one line starting %q", code, stderr.String(), tt.want)
+			}
+		})
 	}
 }

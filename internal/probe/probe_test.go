@@ -33,9 +33,10 @@ func answer(t *testing.T, baseURL string, status int, body string) string {
 	return srv.URL
 }
 
-// TestHealthPing: health is Bazarr's ping answering 200 and exactly
-// {"status":"OK"}, at Bazarr's base URL; anything else is one "ping:"
-// line that says what came back.
+// TestHealthPing: health is Bazarr's ping answering 200 and a JSON object
+// whose one member is status, the string OK, however it is spaced, at
+// Bazarr's base URL; anything else is one "ping:" line that says what
+// came back.
 func TestHealthPing(t *testing.T) {
 	t.Parallel()
 	const within = 300 * time.Millisecond

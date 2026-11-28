@@ -84,8 +84,8 @@ func TestArgsPassThrough(t *testing.T) {
 	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
 		t.Errorf("%s: %v, %v; want a folder of mode 0700", tmp, fi, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, writeCheck)); !os.IsNotExist(err) {
-		t.Errorf("the write check's file is left behind: %v", err)
+	if left, _ := filepath.Glob(filepath.Join(dir, ".divbast-write-check*")); len(left) > 0 {
+		t.Errorf("the write check's file is left behind: %q", left)
 	}
 
 	// No arguments: the image's alone
@@ -102,5 +102,32 @@ func TestServeNeedsPython(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := serve(t.Context(), "", t.TempDir(), nil, nil, r.run, &stderr); code != 1 || r.calls != 0 || !strings.HasPrefix(stderr.String(), "divbast-bazarr: ") {
 		t.Errorf("serve() with no Python = %d, %d starts, %q; want 1, none, one line", code, r.calls, stderr.String())
+	}
+}
+
+// TestServeIgnoresStaleCheckFile: a write-check file another user left
+// behind, which this one cannot write, does not make a writable /config
+// look unwritable, and is left alone.
+func TestServeIgnoresStaleCheckFile(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only file")
+	}
+	dir := t.TempDir()
+	stale := filepath.Join(dir, ".divbast-write-check")
+	if err := os.WriteFile(stale, []byte("someone else's"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	var r recorder
+	var stderr bytes.Buffer
+	if code := serve(t.Context(), testPython, dir, nil, nil, r.run, &stderr); code != 0 || r.calls != 1 || stderr.Len() != 0 {
+		t.Errorf("serve() beside a stale check file = %d, %d starts, %q; want 0, one, nothing", code, r.calls, stderr.String())
+	}
+	if b, err := os.ReadFile(stale); err != nil || string(b) != "someone else's" { //nolint:gosec // G304: the test's own file
+		t.Errorf("the stale file is now %q, %v; want it untouched", b, err)
+	}
+	left, err := filepath.Glob(filepath.Join(dir, ".divbast-write-check*"))
+	if err != nil || len(left) != 1 {
+		t.Errorf("write-check files left: %q, %v; want the stale one alone", left, err)
 	}
 }

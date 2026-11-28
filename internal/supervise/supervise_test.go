@@ -46,10 +46,10 @@ func TestSIGINTGoesToGroup(t *testing.T) { //nolint:paralleltest // signals this
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "signal")) //nolint:gosec // G304: the test's own folder
 	if err != nil {
-		t.Fatalf("the launcher's own process got no signal: %v", err)
+		t.Fatalf("the process in the launcher's group got no signal: %v", err)
 	}
 	if want := syscall.SIGINT.String(); string(got) != want {
-		t.Errorf("the launcher's own process got %q, want %q", got, want)
+		t.Errorf("the process in the launcher's group got %q, want %q", got, want)
 	}
 }
 

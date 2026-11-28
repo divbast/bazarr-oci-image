@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"syscall"
 	"time"
 )
 
@@ -52,10 +53,18 @@ type Options struct {
 // it answers 200 with Pong and, with o.Port set, listens on that
 // port on every address, printing nothing. Otherwise it prints one
 // "ping: <reason>" or "listen: <reason>" line to stderr, which is the only
-// record of why, and returns 1.
+// record of why, and returns 1. A ping refused because Bazarr listens on
+// another address alone, which a config.yaml carried over from another
+// install can make it do, is the listen line, which says what to change.
 func Probe(ctx context.Context, o Options, stderr io.Writer) int {
 	// A failed write to stderr leaves nowhere better to report it.
 	if err := ping(ctx, o); err != nil {
+		if errors.Is(err, syscall.ECONNREFUSED) && o.Port != 0 {
+			if lerr := listening(o.Proc, o.Port); errors.Is(lerr, errNotEveryAddress) {
+				_, _ = fmt.Fprintln(stderr, "listen:", lerr)
+				return 1
+			}
+		}
 		_, _ = fmt.Fprintln(stderr, "ping:", err)
 		return 1
 	}
