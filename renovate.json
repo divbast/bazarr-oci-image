@@ -57,11 +57,11 @@
       }
     },
     {
-      "description": "Bazarr's stable release supports Python up to 3.13 (bazarr.py). Lift this when a stable Bazarr raises that limit; test/upstream checks it.",
+      "description": "Bazarr's stable release supports Python up to 3.13 (bazarr.py), so the Python images stay on 3.13 and take each 3.13 release. It is a regular expression, not a range such as <3.14: Renovate's docker versioning reads no ranges, so Renovate reads one by npm's rules, where a tag such as 3.13.18-debian13 is a pre-release, and a range takes no pre-release, so <3.14 held back every Python image. Lift this when a stable Bazarr raises that limit; test/upstream checks it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["dhi.io/python"],
       "groupName": "DHI Python",
-      "allowedVersions": "<3.14"
+      "allowedVersions": "/^3\\.13\\./"
     },
     {
       "description": "lxml 6.1.3, which the build compiles from source, builds only with Cython>=3.2.9,<3.3, and the build holds every source build to what its pyproject.toml asks for, so a newer Cython would fail the image. A build's own requirements are in its source release alone, which python/renovate-bounds.json does not read. Lift this when the lxml the locks hold takes a newer Cython.",
