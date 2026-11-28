@@ -4,7 +4,7 @@
 # ruff, for the Python layer's own code: every rule, as golangci.yml holds
 # the Go code, but for the few that contradict another or ruff format.
 # Each ignore says why; a suppression in the code says why beside it.
-target-version = "py315"
+target-version = "py313"
 line-length = 120
 
 [lint]

@@ -22,6 +22,7 @@ is read as pip check reads it: with no extra, on this Python and machine.
 """
 
 import csv
+import importlib
 import re
 import shutil
 import sys
@@ -29,11 +30,13 @@ from dataclasses import dataclass
 from importlib.metadata import Distribution, distributions
 from pathlib import Path
 
-# The build venv has packaging, as meson-python needs it; the lint
-# environment does not.
-from packaging.requirements import InvalidRequirement, Requirement  # ty: ignore[import-not-found]
-from packaging.utils import canonicalize_name  # ty: ignore[import-not-found]
-from packaging.version import Version  # ty: ignore[import-not-found]
+# packaging is the build venv's, which meson-python needs. It is loaded
+# by name, not imported, so ty resolves nothing of it from whatever Python
+# the host that lints has: what is checked is the same on every host, and
+# packaging's objects stay untyped here, behind the functions below.
+_requirements = importlib.import_module("packaging.requirements")
+_utils = importlib.import_module("packaging.utils")
+_version = importlib.import_module("packaging.version")
 
 USAGE = "usage: replace_libs.py LIBS STAGING LOCK"
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)")
@@ -57,17 +60,32 @@ class Copy:
         return {p.split("/")[0] for p in self.files}
 
 
+def canonical(name: str) -> str:
+    """Return name as packaging normalises a package's name."""
+    return str(_utils.canonicalize_name(name))
+
+
+def older(a: str, b: str) -> bool:
+    """Return whether version a is older than version b, as PEP 440 orders them."""
+    return bool(_version.Version(a) < _version.Version(b))
+
+
+def same(a: str, b: str) -> bool:
+    """Return whether versions a and b are one version, as PEP 440 reads them."""
+    return bool(_version.Version(a) == _version.Version(b))
+
+
 def say(line: str) -> None:
     """Write one line to stdout, which the build log keeps."""
     sys.stdout.write(line + "\n")
 
 
-def read_pins(lock: Path) -> dict[str, Version]:
-    """Return each package the lock pins, by its normalised name."""
+def read_pins(lock: Path) -> dict[str, str]:
+    """Return each version the lock pins, by its package's normalised name; one that is no PEP 440 version fails."""
     pins = {}
     for line in lock.read_text(encoding="utf-8").splitlines():
         if m := PIN.match(line):
-            pins[canonicalize_name(m.group(1))] = Version(m.group(2))
+            pins[canonical(m.group(1))] = str(_version.Version(m.group(2)))
     return pins
 
 
@@ -75,7 +93,7 @@ def by_name(folder: Path) -> dict[str, list[Distribution]]:
     """Return every .dist-info in folder, by its package's normalised name."""
     out: dict[str, list[Distribution]] = {}
     for dist in distributions(path=[str(folder)]):
-        out.setdefault(canonicalize_name(dist.metadata["Name"]), []).append(dist)
+        out.setdefault(canonical(dist.metadata["Name"]), []).append(dist)
     return out
 
 
@@ -131,19 +149,19 @@ def one(found: dict[str, list[Distribution]], name: str, where: str) -> Copy:
     return read_copy(dists[0])
 
 
-def check(libs: Path, staging: Path, pins: dict[str, Version]) -> tuple[dict[str, Copy], dict[str, Copy]]:
+def check(libs: Path, staging: Path, pins: dict[str, str]) -> tuple[dict[str, Copy], dict[str, Copy]]:
     """Return the old copy and the new release of each pin, or fail before anything changes."""
     found, staged = by_name(libs), by_name(staging)
     old = {name: one(found, name, "upstream's libs") for name in pins}
     new = {name: one(staged, name, "the staging folder") for name in pins}
     for name, pin in pins.items():
-        if Version(old[name].version) >= pin:
+        if not older(old[name].version, pin):
             msg = (
                 f"upstream's libs has {name} {old[name].version}, as new as vendored.lock's {pin} or newer: "
                 "remove its pin"
             )
             raise ReplaceError(msg)
-        if Version(new[name].version) != pin:
+        if not same(new[name].version, pin):
             msg = f"the staging folder has {name} {new[name].version}, not vendored.lock's {pin}"
             raise ReplaceError(msg)
     extra = {p.relative_to(staging).as_posix() for p in staging.rglob("*") if not p.is_dir()}
@@ -187,45 +205,52 @@ def replace(libs: Path, staging: Path, old: dict[str, Copy], new: dict[str, Copy
                 shutil.copy2(src, dst)
 
 
-def met(requirement: Requirement, found: dict[str, list[Distribution]]) -> bool | None:
-    """Return whether requirement is met in found, or None when it does not apply."""
-    if requirement.marker is not None and not requirement.marker.evaluate({"extra": ""}):
-        return None
-    dists = found.get(canonicalize_name(requirement.name), [])
-    return any(requirement.specifier.contains(d.version, prereleases=True) for d in dists)
+def judge(entry: str, found: dict[str, list[Distribution]]) -> tuple[str, str, bool | None]:
+    """Return the package the requirement entry names, its specifier, and whether found meets it.
+
+    The last is None when the requirement does not apply: its marker is
+    false with no extra, on this Python. An entry packaging cannot read
+    raises its InvalidRequirement, a ValueError.
+    """
+    req = _requirements.Requirement(entry)
+    name, spec = str(req.name), str(req.specifier)
+    if req.marker is not None and not req.marker.evaluate({"extra": ""}):
+        return name, spec, None
+    dists = found.get(canonical(name), [])
+    return name, spec, any(bool(req.specifier.contains(d.version, prereleases=True)) for d in dists)
 
 
-def unmet(found: dict[str, list[Distribution]], pins: dict[str, Version]) -> list[str]:
+def unmet(found: dict[str, list[Distribution]], pins: dict[str, str]) -> list[str]:
     """Return each requirement on a pinned package, or of one, that found does not meet."""
     errors = []
     for name, dists in sorted(found.items()):
         for dist in dists:
             for entry in dist.requires or []:
                 try:
-                    req = Requirement(entry)
-                except InvalidRequirement as e:
+                    req_name, spec, ok = judge(entry, found)
+                except ValueError as e:
                     # Only a requirement on a pinned package is this check's
-                    if canonicalize_name(re.split(r"[^A-Za-z0-9._-]", entry, maxsplit=1)[0]) in pins:
+                    if canonical(re.split(r"[^A-Za-z0-9._-]", entry, maxsplit=1)[0]) in pins:
                         errors.append(f"{name} {dist.version} asks {entry!r}, which cannot be read: {e}")
                     continue
-                asked = canonicalize_name(req.name)
-                if (name not in pins and asked not in pins) or (ok := met(req, found)) is None:
+                asked = canonical(req_name)
+                if (name not in pins and asked not in pins) or ok is None:
                     continue
                 have = ", ".join(d.version for d in found.get(asked, [])) or "none"
                 if ok:
-                    say(f"replace-libs: {name} {dist.version} asks for {req.name}{req.specifier}: libs has {have}")
+                    say(f"replace-libs: {name} {dist.version} asks for {req_name}{spec}: libs has {have}")
                 else:
-                    errors.append(f"{name} {dist.version} asks for {req.name}{req.specifier}, and libs has {have}")
+                    errors.append(f"{name} {dist.version} asks for {req_name}{spec}, and libs has {have}")
     return errors
 
 
-def verify(libs: Path, pins: dict[str, Version], old: dict[str, Copy]) -> list[str]:
+def verify(libs: Path, pins: dict[str, str], old: dict[str, Copy]) -> list[str]:
     """Return what is wrong with libs once replaced, each a line, or nothing."""
     found = by_name(libs)
     errors = []
     for name, pin in pins.items():
         versions = [d.version for d in found.get(name, [])]
-        if versions != [str(pin)]:
+        if len(versions) != 1 or not same(versions[0], pin):
             errors.append(f"libs holds {name} at {', '.join(versions) or 'no version'}, not {pin} alone")
             continue
         stale = files_under(libs, old[name].tops) - recorded(found[name][0])
