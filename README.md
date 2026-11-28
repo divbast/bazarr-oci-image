@@ -279,7 +279,8 @@ The image carries an empty `/config` owned by 65532, and declares no
 `VOLUME`. A new named volume takes its owner from it on first mount, so
 `-v bazarr-config:/config` just works. Bazarr keeps everything it writes
 there: its settings in `/config/config/config.yaml`, its database in
-`/config/db`, its logs in `/config/log`, and its backups.
+`/config/db`, its logs in `/config/log`, and its backups. Its temporary
+files go in `/config/tmp`, which the image empties at each start.
 
 - A `/config` that 65532 cannot write, such as a bind mount root made, or
   a directory another image left owned by its own user, stops the start
@@ -289,6 +290,12 @@ there: its settings in `/config/config/config.yaml`, its database in
   as root: `chown -R 65532:65532 <dir>` as root, or under rootless Podman
   `podman unshare chown -R 65532:65532 <dir>`. For a Podman bind mount,
   `:U` does the same at start: `-v ./config:/config:U`.
+- A `/config` that 65532 can write, but where Bazarr's own files and
+  folders, such as `config/`, `db/` and `log/`, are another user's, as
+  when only the top folder was given to 65532, stops the start at once
+  in the same way, exit 1, with one line naming the first of them that
+  65532 cannot write. Give the directory and everything in it to 65532,
+  as above.
 - On an SELinux host, such as Fedora or RHEL, a bind mount also needs
   Podman to relabel it: add `:Z`, as in `-v ./config:/config:U,Z`.
 - With no mount at all, the read-only root refuses the check, and the

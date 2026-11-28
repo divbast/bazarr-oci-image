@@ -79,11 +79,18 @@ is a breaking change.
   unexpectedly. PID 1 reaps every orphan, and kills what is left of the
   group once the launcher ends
 - **`serve` writes no Bazarr setting.** It checks `/config` is writable
-  with a file only it can name, creates `/config/tmp` and
-  `/config/cache`, replaces any `TMPDIR` and `XDG_CACHE_HOME` in the
-  environment, and passes every other variable on unchanged, the
-  `POSTGRES_*` ones among them. The login stays upstream's default, none,
-  which the README says plainly. Never add settings it writes
+  with a file only it can name, then, with access(2), each entry Bazarr
+  writes that already exists (`config/`, `config/config.yaml`, `db/`,
+  `db/bazarr.db` and its `-wal` and `-shm`, `log/`, `log/bazarr.log`,
+  `backup/`, `cache/`, `restore/`, `tmp/`), writable and, for a folder,
+  enterable, so that a carried-over `/config` whose top folder alone is
+  65532's stops at once with one line, not in Bazarr's tracebacks at
+  every restart. It creates `/config/tmp` and `/config/cache`, empties
+  `/config/tmp` of what a killed run left, replaces any `TMPDIR` and
+  `XDG_CACHE_HOME` in the environment, and passes every other variable
+  on unchanged, the `POSTGRES_*` ones among them. The login stays
+  upstream's default, none, which the README says plainly. Never add
+  settings it writes
 - **`NO_UPDATE` is never set.** Self-update is off by `--no-update` alone
   (argparse refuses the flag when `NO_UPDATE` is set), by `package_info`'s
   `UpdateMethod=docker`, and by the read-only `/app`. Bazarr still fetches
@@ -120,6 +127,10 @@ Each was measured on the built image, under the contract's confinement:
   and nothing on 6767. `base_url: /bazarr/` works as `/bazarr`
 - A `/config` that 65532 cannot write: exit 1 within 5 s, one line,
   `divbast-bazarr: /config is not writable by uid 65532: …`
+- A `/config` that is 65532's while `config/`, `db/` and `log/` are uid
+  911's: before, Bazarr exited 150 after about 5 s, with tracebacks;
+  now exit 1 within 5 s, one line,
+  `divbast-bazarr: /config/config cannot be written by uid 65532 …`
 - `postprocessing_cmd` naming `/bin/sh`, or a `#!/bin/sh` script: Bazarr
   logs `[Errno 2] No such file or directory`; a `.py` with no first line,
   run directly: `[Errno 8] Exec format error`

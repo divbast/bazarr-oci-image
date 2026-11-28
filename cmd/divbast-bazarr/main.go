@@ -10,10 +10,12 @@
 //	divbast-bazarr health                     check Bazarr answers, on every address
 //	divbast-bazarr version                    print the version
 //
-// serve checks it can write /config, creates /config/tmp, which TMPDIR
-// names for Bazarr, and /config/cache, which XDG_CACHE_HOME names, so that
-// what Bazarr's libraries cache there, such as stevedore's entry points,
-// stays in /config, and runs upstream's launcher unchanged:
+// serve checks it can write /config, and each of the files and folders
+// in it that Bazarr writes, where they already exist; creates /config/tmp,
+// which TMPDIR names for Bazarr, and empties it of what a run that was
+// killed left there; creates /config/cache, which XDG_CACHE_HOME names, so
+// that what Bazarr's libraries cache there, such as stevedore's entry
+// points, stays in /config; and runs upstream's launcher unchanged:
 //
 //	<python> -u /app/bazarr.py --config /config --no-update --port 8080 [bazarr arguments…]
 //
@@ -41,11 +43,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/divbast/bazarr-oci-image/internal/bazarrconfig"
@@ -71,6 +76,27 @@ const configDir = "/config"
 // creates the file only if no file has that name, so a check file another
 // user left behind can never make a writable /config look unwritable.
 const writeCheck = ".divbast-write-check-*"
+
+// written are the files and folders in /config that Bazarr writes, in
+// the order it first writes them: its settings, its database, which
+// SQLite keeps in three files, its log, and the folders of its backups,
+// its libraries' cache, its restores and its temporary files. A /config
+// carried over from another image can be uid 65532's at its top, and
+// these another user's, and Bazarr would then start, and stop seconds
+// later on the first it cannot write, with a Python traceback; and stop
+// again at each restart.
+var written = []string{
+	"config", "config/config.yaml",
+	"db", "db/bazarr.db", "db/bazarr.db-wal", "db/bazarr.db-shm",
+	"log", "log/bazarr.log",
+	"backup", "cache", "restore", "tmp",
+}
+
+// The modes access(2) checks, as Linux and macOS number them.
+const (
+	mayWrite = 0o2
+	mayEnter = 0o1
+)
 
 // within bounds health's one exchange, inside the HEALTHCHECK's timeout.
 const within = 4 * time.Second
@@ -113,12 +139,21 @@ func serve(ctx context.Context, py, dir string, args, environ []string, run runF
 		complain(stderr, "%s is not writable by uid %d: %v", dir, os.Getuid(), err)
 		return 1
 	}
+	path, err := foreign(dir)
+	if err != nil {
+		complain(stderr, "%s cannot be written by uid %d (%v). %s", path, os.Getuid(), err, giveAll(dir))
+		return 1
+	}
 	tmp, cache := filepath.Join(dir, "tmp"), filepath.Join(dir, "cache")
 	for _, d := range []string{tmp, cache} {
 		if err = os.MkdirAll(d, 0o700); err != nil {
 			complain(stderr, "could not create %s: %v", d, err)
 			return 1
 		}
+	}
+	if err = empty(tmp); err != nil {
+		complain(stderr, "could not empty %s: %v. %s", tmp, err, giveAll(dir))
+		return 1
 	}
 	env := make([]string, 0, len(environ)+2)
 	for _, kv := range environ {
@@ -147,6 +182,56 @@ func writable(dir string) error {
 		return err
 	}
 	return os.Remove(f.Name())
+}
+
+// foreign returns the first of written, in dir, that exists and that
+// this user cannot write, or, for a folder, cannot write or enter, with
+// what access(2) said of it.
+func foreign(dir string) (string, error) {
+	for _, name := range written {
+		path := filepath.Join(dir, name)
+		fi, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // Bazarr makes it
+		}
+		if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+			return path, pe.Err
+		}
+		if err != nil {
+			return path, err
+		}
+		mode := uint32(mayWrite)
+		if fi.IsDir() {
+			mode |= mayEnter
+		}
+		if err := syscall.Access(path, mode); err != nil {
+			return path, err
+		}
+	}
+	return "", nil
+}
+
+// giveAll says what to do when something in dir is not this user's to
+// write.
+func giveAll(dir string) string {
+	uid, gid := os.Getuid(), os.Getgid()
+	return fmt.Sprintf("Bazarr writes everything in %s, so give it, and everything in it, to uid %d: "+
+		"chown -R %d:%d <dir> as root, for the folder <dir> mounted there", dir, uid, uid, gid)
+}
+
+// empty removes everything in dir, and keeps dir. A link in it is
+// removed, never followed.
+func empty(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // health checks Bazarr, which keeps its state in dir, as package probe

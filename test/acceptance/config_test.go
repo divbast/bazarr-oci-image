@@ -83,6 +83,32 @@ func TestForeignOwnedConfig(t *testing.T) {
 	refusal(t, e, &spec, notWritable("permission denied"))
 }
 
+// foreignEntry is the one line PID 1 prints when /config is uid 65532's
+// but its config/ folder, the first Bazarr writes, another user's.
+const foreignEntry = "divbast-bazarr: /config/config cannot be written by uid 65532 (permission denied). " +
+	"Bazarr writes everything in /config, so give it, and everything in it, to uid 65532: " +
+	"chown -R 65532:65532 <dir> as root, for the folder <dir> mounted there"
+
+// TestForeignOwnedEntries is a /config another image left owned by uid
+// 911, as LinuxServer's images run Bazarr, with its settings, database
+// and log in it, of which a user gave only the top folder to uid 65532:
+// Bazarr would start, then stop on its first write in config/, again at
+// each restart. Instead, under --restart no, the start stops within
+// refuseWithin, exit 1, with one line naming config/ and saying what to
+// do, and does not start again.
+func TestForeignOwnedEntries(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	vol := configVolume(t, e)
+	prepare(t, e, image, vol, "import os\nfor d in ('config', 'db', 'log'): os.makedirs('/config/' + d)\n"+
+		"open('/config/config/config.yaml', 'w').write('''"+otherImageYAML+"''')\n"+
+		"open('/config/db/bazarr.db', 'w').close()\nopen('/config/log/bazarr.log', 'w').close()\n"+
+		"for d, _, fs in os.walk('/config'):\n    for p in [d] + [os.path.join(d, f) for f in fs]: os.chown(p, 911, 911)\n"+
+		"os.chown('/config', 65532, 65532)\nos.chmod('/config', 0o755)\n")
+	spec := bazarrSpec(e, image, harness.Contract(tmpfsSize), vol)
+	refusal(t, e, &spec, regexp.MustCompile(`^`+regexp.QuoteMeta(foreignEntry)+`$`))
+}
+
 // TestReadOnlyConfig is a /config that cannot be written at all: a volume
 // mounted read-only, and no volume, which leaves the image's own /config,
 // on its read-only root. Each start stops within refuseWithin, exit 1,
