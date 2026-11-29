@@ -323,24 +323,28 @@ func TestNoWritesOutsideConfig(t *testing.T) {
 	tb.Logf("%s diff of a container that only printed the version: %s", e.Name(), none(engineOwn))
 }
 
-// The three changes the build makes, in the order it applies them: two to
-// Bazarr's own code, and one to a bundled library's code, knowit's.
+// The four changes the build makes, in the order it applies them: three
+// to Bazarr's own code, and one to a bundled library's code, knowit's.
 const (
-	mainWaitPatch      = "../../build/patches/main-wait.patch"
-	stopJobsPatch      = "../../build/patches/stop-jobs.patch"
-	knowitVersionPatch = "../../build/patches/knowit-version.patch"
+	mainWaitPatch       = "../../build/patches/main-wait.patch"
+	stopJobsPatch       = "../../build/patches/stop-jobs.patch"
+	knowitVersionPatch  = "../../build/patches/knowit-version.patch"
+	configHostnamePatch = "../../build/patches/config-hostname.patch"
 )
 
 // patchSBOMCode is Python that prints Bazarr's bazarr/main.py, a NUL,
 // its bazarr/app/server.py, a NUL, its bundled
-// libs/knowit/providers/mediainfo.py, a NUL, then the patches the image's
-// declared SBOM records in Bazarr's pedigree, and its commit.
+// libs/knowit/providers/mediainfo.py, a NUL, its bazarr/app/config.py, a
+// NUL, then the patches the image's declared SBOM records in Bazarr's
+// pedigree, and its commit.
 const patchSBOMCode = `import json, sys
 sys.stdout.write(open("/app/bazarr/main.py").read())
 sys.stdout.write("\0")
 sys.stdout.write(open("/app/bazarr/app/server.py").read())
 sys.stdout.write("\0")
 sys.stdout.write(open("/app/libs/knowit/providers/mediainfo.py").read())
+sys.stdout.write("\0")
+sys.stdout.write(open("/app/bazarr/app/config.py").read())
 sys.stdout.write("\0")
 c = [c for c in json.load(open("/usr/local/share/divbast/sbom.cdx.json"))["components"] if c["name"] == "bazarr"]
 p = c[0]["pedigree"] if len(c) == 1 else {}
@@ -349,8 +353,8 @@ sys.stdout.write(json.dumps({"version": c[0]["version"] if c else "", "patches":
 
 // patched is what patchSBOMCode reads in the image.
 type patched struct {
-	main, server, knowit string
-	sbom                 struct {
+	main, server, knowit, config string
+	sbom                         struct {
 		Version string
 		Patches []string
 		Commits []string
@@ -368,13 +372,13 @@ func readPatched(t *testing.T) patched {
 	if err != nil || res.Code != 0 {
 		t.Fatalf("reading main.py, server.py, knowit's mediainfo.py and the SBOM: %v, exit %d: %s", err, res.Code, res.Stderr)
 	}
-	parts := strings.SplitN(string(res.Stdout), "\x00", 4)
-	if len(parts) != 4 {
+	parts := strings.SplitN(string(res.Stdout), "\x00", 5)
+	if len(parts) != 5 {
 		t.Fatalf("patchSBOMCode printed %d parts", len(parts))
 	}
-	got := patched{main: parts[0], server: parts[1], knowit: parts[2]}
-	if err = json.Unmarshal([]byte(parts[3]), &got.sbom); err != nil {
-		t.Fatalf("the SBOM's Bazarr is no JSON: %v: %s", err, harness.Clip(parts[3]))
+	got := patched{main: parts[0], server: parts[1], knowit: parts[2], config: parts[3]}
+	if err = json.Unmarshal([]byte(parts[4]), &got.sbom); err != nil {
+		t.Fatalf("the SBOM's Bazarr is no JSON: %v: %s", err, harness.Clip(parts[4]))
 	}
 	return got
 }
@@ -384,7 +388,7 @@ func readPatched(t *testing.T) patched {
 // file holds them.
 func readPatch(t *testing.T, path string) (patch string, hunks []string) {
 	t.Helper()
-	data, err := os.ReadFile(path) //nolint:gosec // G304: path is one of the three patch constants, this repository's own files
+	data, err := os.ReadFile(path) //nolint:gosec // G304: path is one of the four patch constants, this repository's own files
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,15 +418,16 @@ func readPatch(t *testing.T, path string) (patch string, hunks []string) {
 // with what build/patches/main-wait.patch adds, after upstream's last
 // line, which TestUIRestart and TestUIShutdown need; and that the SBOM the
 // image declares records, in Bazarr's pedigree, the commit and version
-// the Containerfile pins, and the three changes the build makes,
-// main-wait.patch, stop-jobs.patch and knowit-version.patch, each whole,
-// in that order.
+// the Containerfile pins, and the four changes the build makes,
+// main-wait.patch, stop-jobs.patch, knowit-version.patch and
+// config-hostname.patch, each whole, in that order.
 func TestShutdownWaitPatched(t *testing.T) {
 	t.Parallel()
 	got := readPatched(t)
 	patch, _ := readPatch(t, mainWaitPatch)
 	stopJobs, _ := readPatch(t, stopJobsPatch)
 	knowitVersion, _ := readPatch(t, knowitVersionPatch)
+	configHostname, _ := readPatch(t, configHostnamePatch)
 	var added []string
 	for l := range strings.SplitSeq(patch, "\n") {
 		if strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++") {
@@ -444,8 +449,8 @@ func TestShutdownWaitPatched(t *testing.T) {
 	bazarr, _ := imageVersion(t)
 	harness.Equal(checks, "the SBOM's Bazarr is the version the Containerfile pins", bazarr, got.sbom.Version)
 	harness.Equal(checks, "its pedigree names the commit the Containerfile pins", string(commit[1]), strings.Join(got.sbom.Commits, " "))
-	checks.True("its pedigree records main-wait.patch, stop-jobs.patch, then knowit-version.patch, each whole, and nothing else",
-		len(got.sbom.Patches) == 3 && got.sbom.Patches[0] == patch && got.sbom.Patches[1] == stopJobs && got.sbom.Patches[2] == knowitVersion,
+	checks.True("its pedigree records main-wait.patch, stop-jobs.patch, knowit-version.patch, then config-hostname.patch, each whole, and nothing else",
+		slices.Equal(got.sbom.Patches, []string{patch, stopJobs, knowitVersion, configHostname}),
 		fmt.Sprintf("%d patches", len(got.sbom.Patches)))
 }
 
@@ -481,4 +486,18 @@ func TestKnowitVersionPatched(t *testing.T) {
 	}
 	checks.True("knowit no longer asks for the version with no handle",
 		!strings.Contains(got.knowit, `lib.MediaInfo_Option(None, "Info_Version", "")`), "")
+}
+
+// TestConfigHostnamePatched checks that bazarr/app/config.py in the image
+// holds each hunk of build/patches/config-hostname.patch as the patch
+// leaves it: the change TestHostnameStaysString needs.
+func TestConfigHostnamePatched(t *testing.T) {
+	t.Parallel()
+	got := readPatched(t)
+	_, hunks := readPatch(t, configHostnamePatch)
+	checks := harness.NewChecks(t)
+	harness.Equal(checks, "config-hostname.patch has three hunks", 3, len(hunks))
+	for i, h := range hunks {
+		checks.True(fmt.Sprintf("bazarr/app/config.py holds hunk %d as the patch leaves it", i+1), strings.Contains(got.config, h), h)
+	}
 }

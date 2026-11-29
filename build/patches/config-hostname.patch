@@ -1,0 +1,94 @@
+SPDX-License-Identifier: GPL-3.0-only
+SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+Keep Bazarr's hostname setting a string.
+
+general.hostname defaults to platform.node(), the host's name, which in
+a container is the start of its ID, such as 92976e276595. Dynaconf,
+which Bazarr's app/config.py loads its settings through, applies a
+validator's default with setdefault, which parses a string as TOML,
+and it parses the whole general section again each time a later
+general default applies. So a hostname that reads as a TOML number,
+92976e276595 (92976 times ten to the 276595th, inf) or 123456789012,
+becomes one: upstream's own reset of the failed str check is undone by
+the next default, the start writes hostname: .inf to config.yaml, and
+every settings save after it is refused with 406, start after start.
+About one container hostname in 160 reads so.
+
+It also happens after the str check has passed: every validation,
+the one each settings save runs included, applies the defaults of
+settings whose value is None, such as general.anti_captcha_provider,
+and so parses the general section again. A save then writes the number,
+and the next save is refused.
+
+This adds keep_hostname_a_string(), called after the start's
+validation loop and after each save's validation, before the save
+writes config.yaml. It sets the hostname back to a string with a plain
+assignment, which nothing parses: an integer to its own digits, which
+it came from unchanged; anything else, whose digits are lost (inf,
+123450.0), to platform.node(), the default it came from on a first
+start, as upstream's reset would. config.yaml then stores it as a
+string, and a config.yaml already holding a number is repaired on the
+next start.
+
+It also adds hostname to str_keys, the settings a save through the
+settings API keeps as strings: save_settings casts every other value
+it can to int, so a digits-only hostname saved from the UI would become
+a number, and that save would be refused too.
+
+diff --git a/bazarr/app/config.py b/bazarr/app/config.py
+index a366f36..81a6e9e 100644
+--- a/bazarr/app/config.py
++++ b/bazarr/app/config.py
+@@ -555,6 +555,30 @@ while failed_validator:
+             stop_bazarr(EXIT_VALIDATION_ERROR)
+ 
+ 
++# divbast: Dynaconf parses a validator's default as TOML, and each time a
++# general default applies, as one whose value is None does at every
++# validation, it parses the whole general section again. So a hostname
++# such as 92976e276595 (the start of a container's ID) or 123456789012
++# becomes a number, after the str check has passed, and is saved so: the
++# next validation then fails it, and every settings save is refused.
++# After each validation, set it back to a string, with an assignment that
++# nothing parses: an integer to its own digits, which it came from
++# unchanged; anything else, whose digits are lost (inf, 123450.0), to
++# platform.node(), the default it came from on a first start, as
++# upstream's own reset above would.
++def keep_hostname_a_string():
++    hostname = settings.general.hostname
++    if isinstance(hostname, str):
++        return
++    if isinstance(hostname, int) and not isinstance(hostname, bool):
++        settings.general.hostname = str(hostname)
++    else:
++        settings.general.hostname = platform.node()
++
++
++keep_hostname_a_string()
++
++
+ def write_config():
+     if settings.as_dict() == Dynaconf(
+         settings_file=config_yaml_file,
+@@ -601,7 +625,10 @@ array_keys = ['excluded_tags',
+ 
+ empty_values = ['', 'None', 'null', 'undefined', None, []]
+ 
+-str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password']
++# divbast: hostname too, so that a digits-only hostname saved through the
++# settings API stays a string rather than being cast to int
++str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password',
++            'hostname']
+ 
+ # Increase Sonarr and Radarr sync interval since we now use SignalR feed to update in real time
+ if settings.sonarr.series_sync < 15:
+@@ -949,6 +976,8 @@ def save_settings(settings_items):
+         settings.reload()
+         raise
+     else:
++        # divbast: the validation above can parse the hostname into a number
++        keep_hostname_a_string()
+         write_config()
+ 
+         # Set the configured state based on config.yaml file existence

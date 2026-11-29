@@ -274,19 +274,17 @@ func subtitleTexts(text string) []string {
 	return out
 }
 
-// waitFile waits until path exists in c, and returns what it holds.
-func waitFile(tb testing.TB, c *harness.Container, path string) string {
-	tb.Helper()
-	var text string
-	err := harness.Poll(tb.Context(), syncWithin, healthEvery, func(ctx context.Context) error {
-		var err error
-		if text, err = inPython(ctx, c, "", readFileCode, path); err != nil {
-			return harness.NotYet(err)
-		}
-		return nil
-	})
+// readDone returns what the file at path holds, read once the job Bazarr
+// wrote it in, whose last name is job, has completed. Bazarr's ffmpeg
+// creates a subtitle file at its final path and writes it a few
+// milliseconds later, so a read the moment the file exists can find it
+// empty.
+func (l *library) readDone(job, path string) string {
+	l.tb.Helper()
+	l.waitJob("Bazarr's job "+job, func(name string) bool { return name == job })
+	text, err := inPython(l.tb.Context(), l.bazarr, "", readFileCode, path)
 	if err != nil {
-		tb.Fatalf("Bazarr never wrote %s: %v", path, err)
+		l.tb.Fatalf("Bazarr's job %q completed, but %s cannot be read: %v", job, path, err)
 	}
 	return text
 }
@@ -304,7 +302,8 @@ const spanishProfile = `[{"profileId": 1, "name": "Spanish", "cutoff": null, "it
 // TestExtractEmbedded extracts each of the episode's embedded text
 // tracks through the subtitles API's extract action, as the UI's
 // Extract does, and checks Bazarr writes each beside the video, in its
-// own format, with every cue's text as cues.tsv has it: English ASS as
+// own format, with every cue's text as cues.tsv has it, each read once
+// Bazarr's job that wrote it has completed (see readDone): English ASS as
 // S01E01 – Pilot.en.ass, French SubRip as .fr.srt and German WebVTT as
 // .de.vtt. Bazarr 1.6.2's extraction copies a track and takes ass, subrip
 // and webvtt alone (subtitles/embedded.py), so the movie's Spanish
@@ -336,7 +335,7 @@ func TestExtractEmbedded(t *testing.T) {
 		}, http.StatusNoContent, nil)
 		path := beside(s.Code2, ext[s.Code2])
 		extracted = append(extracted, s.Code2)
-		got := subtitleTexts(waitFile(tb, l.bazarr, path))
+		got := subtitleTexts(l.readDone("Extracted "+path, path))
 		harness.Equal(checks, "Bazarr writes the "+s.Code2+" track to "+path+", every cue as it was", strings.Join(cueTexts(cues, s.Code2), "\n"), strings.Join(got, "\n"))
 	}
 	slices.Sort(extracted)
@@ -363,7 +362,7 @@ func TestExtractEmbedded(t *testing.T) {
 		"provider": {"embeddedsubtitles"}, "subtitle": {found.Data[0].Subtitle},
 	}, http.StatusNoContent, nil)
 	path := beside("es", "srt")
-	got := subtitleTexts(waitFile(tb, l.bazarr, path))
+	got := subtitleTexts(l.readDone("Manually downloaded Subtitles for Ünïcode Movie (2026)", path))
 	harness.Equal(checks, "Bazarr writes the movie's mov_text track to "+path+", every cue as it was", strings.Join(cueTexts(cues, "es"), "\n"), strings.Join(got, "\n"))
 }
 

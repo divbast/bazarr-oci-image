@@ -116,22 +116,38 @@ const syncTakes = 2 * time.Minute
 // waitSynced waits until the sync of path has completed.
 func (l *library) waitSynced(path string) {
 	l.tb.Helper()
+	l.waitJob("the sync of "+path, func(name string) bool { return strings.HasSuffix(name, " "+path) })
+}
+
+// waitJob waits until the job Bazarr's jobs API lists whose name named
+// matches has completed, as the UI's Jobs list shows it: Bazarr renames a
+// job as it ends, so named can match its last name alone. A job that
+// failed fails the test at once.
+func (l *library) waitJob(what string, named func(string) bool) {
+	l.tb.Helper()
+	failed := ""
 	err := harness.Poll(l.tb.Context(), syncTakes, healthEvery, func(ctx context.Context) error {
 		jobs, err := l.jobs(ctx)
 		if err != nil {
 			return harness.NotYet(err)
 		}
-		i := slices.IndexFunc(jobs, func(j job) bool { return strings.HasSuffix(j.Name, " "+path) })
+		i := slices.IndexFunc(jobs, func(j job) bool { return named(j.Name) })
 		switch {
 		case i < 0:
-			return harness.NotYet(errors.New("no sync job yet"))
+			return harness.NotYet(errors.New("no such job yet"))
+		case jobs[i].Status == "failed":
+			failed = jobs[i].Name
+			return nil
 		case jobs[i].Status != "completed":
 			return harness.NotYet(fmt.Errorf("%s is %s", jobs[i].Name, jobs[i].Status))
 		}
 		return nil
 	})
-	if err != nil {
-		l.tb.Fatalf("the sync of %s never completed: %v", path, err)
+	switch {
+	case err != nil:
+		l.tb.Fatalf("%s never completed: %v", what, err)
+	case failed != "":
+		l.tb.Fatalf("%s failed: Bazarr's job %q", what, failed)
 	}
 }
 
