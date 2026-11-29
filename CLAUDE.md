@@ -153,28 +153,57 @@ Each was measured on the built image, under the contract's confinement:
   peeled, must still name it. Bazarr signs nothing. `BAZARR_VERSION` and
   `BAZARR_COMMIT` stay adjacent and in that order: Renovate's regex reads
   them so
-- **Two patches to Bazarr's own code, each with a fit check.** The
-  `fetch` stage applies `build/patches/main-wait.patch` (main.py waits,
-  5 s at most, for the waitress thread that writes the Restart or
-  Shutdown file, else the launcher exits 150 in about 3 of 20 UI
-  restarts) and `build/patches/stop-jobs.patch` (on SIGINT, stop the
-  scheduler and the queue's pending jobs, and wait, 2 s at most, for
-  running jobs before the database closes, else a stop during jobs can
-  end in SQLite's C code, exit 150, the WAL left). Before either, the
-  build checks what each assumes: `bazarr/main.py` still ends with
-  `    webserver.start()` and `libs/waitress/task.py` still names its
-  threads `waitress-N`; `app/jobs_queue.py` still runs jobs in
-  `Thread(target=self._run_job)` behind `self._queue_lock`, with
+- **Four patches, each with a fit check: three to Bazarr's own code,
+  one to a bundled library's code.** The `fetch` stage applies, in this
+  order:
+  - `build/patches/main-wait.patch`: main.py waits, 5 s at most, for the
+    waitress thread that writes the Restart or Shutdown file, else the
+    launcher exits 150 in about 3 of 20 UI restarts;
+  - `build/patches/stop-jobs.patch`: on SIGINT, stop the scheduler and
+    the queue's pending jobs, and wait, 2 s at most, for running jobs
+    before the database closes, else a stop during jobs can end in
+    SQLite's C code, exit 150, the WAL left. Every error in the wait is
+    caught and logged, so it can never make a stop worse than upstream's;
+  - `build/patches/knowit-version.patch`, the bundled library's:
+    `libs/knowit/providers/mediainfo.py` asks MediaInfoLib for its
+    version through the handle pymediainfo opened, then frees it, not
+    with no handle, which MediaInfoLib answers in one buffer shared
+    between threads: else two first analyses at once, as the Sonarr and
+    Radarr syncs at every start, failed in about 1 in 20 starts, and that
+    file was stored with no embedded tracks;
+  - `build/patches/config-hostname.patch`: `app/config.py` sets
+    `general.hostname` back to a string after each validation, the
+    start's and each save's (Dynaconf parses a default as TOML, and parses
+    the whole `general` section again whenever one applies, as
+    `anti_captcha_provider`'s, None, does at every validation), and
+    `hostname` joins `str_keys`. Else a hostname that reads as a number,
+    about 1 container hostname in 160 (`92976e276595` is `inf`), is
+    stored as one, and every settings save is refused, 406. A lost number
+    is restored to `platform.node()`, the default it came from.
+
+  Before applying, the build checks what each assumes: `bazarr/main.py`
+  still ends with `    webserver.start()` and `libs/waitress/task.py`
+  still names its threads `waitress-N`; `app/jobs_queue.py` still runs
+  jobs in `Thread(target=self._run_job)` behind `self._queue_lock`, with
   `jobs_pending_queue` and `jobs_running_queue` deques, and
   `app/scheduler.py` still has `aps_scheduler` and `get_running_tasks`;
+  knowit still takes the handle from `MediaInfo._get_library` and asks
+  `MediaInfo_Option(None, …)`, and pymediainfo opens each handle with
+  `MediaInfo_New`; `app/config.py` still defaults the hostname to
+  `platform.node()`, ends its validation loop on
+  `stop_bazarr(EXIT_VALIDATION_ERROR)`, validates a save with
+  `settings.validators.validate()` and lists `str_keys` as upstream did;
   and `git apply --check` for each. A miss fails the build with a message
   naming the patch and what to check: whether upstream still needs it,
-  then update or remove it. Every error in the wait is caught and logged,
-  so it can never make a stop worse than upstream's. Both patches are in
-  the SBOM as Bazarr's `pedigree.patches`; `TestShutdownWaitPatched` and
-  `TestStopJobsPatched` hold that the image runs them. Bazarr is
-  otherwise unchanged
-- **`libs/` and `custom_libs/` ship as upstream has them, but six.**
+  then update or remove it. All four are in the SBOM as Bazarr's
+  `pedigree.patches`, in order; `TestShutdownWaitPatched`,
+  `TestStopJobsPatched`, `TestKnowitVersionPatched` and
+  `TestConfigHostnamePatched` hold that the image runs them, and
+  `TestStopDuringSync`, `TestConcurrentFirstAnalyses` and
+  `TestHostnameStaysString` what each fixes. Bazarr is otherwise
+  unchanged
+- **`libs/` and `custom_libs/` ship as upstream has them, but six, and
+  knowit's patch above.**
   `build/check-libs.sh` fails the build on any compiled file in them,
   before and after. certifi, urllib3, dnspython, msgpack (built with
   `MSGPACK_PUREPYTHON=1`), oauthlib and soupsieve are replaced by
@@ -208,8 +237,8 @@ Each was measured on the built image, under the contract's confinement:
 - **The SBOM is written from the carriers' records and the ARGs.** The
   sbom stage takes each carrier's components as written, adding only a
   `path` property, fails on a component with neither a CPE nor a purl or
-  with no path here, and adds Bazarr with its commit and both patches.
-  The label is `io.github.divbast.scan.sboms`
+  with no path here, and adds Bazarr with its commit and all four
+  patches. The label is `io.github.divbast.scan.sboms`
 - **The `C.UTF-8` locale is the toolchain's**, and the build fails unless
   the toolchain's libc6 is the runtime's, version for version: move the
   runtime and `-dev` images together
@@ -292,10 +321,11 @@ default branch: RED before the change, GREEN after.
   lifecycle (`docker stop` 20 times across the poll cycle, the UI's
   Restart and Shutdown, a stop during a sync, no writes outside
   `/config`), the tools, the embedded subtitles, subsync with webrtcvad
-  and with auditok, RAR and 7z archives, a `.strm` over HTTPS, PostgreSQL
-  (`dhi.io/postgres` from `test/acceptance/testdata/images.Dockerfile`),
-  and Sonarr and Radarr through a fake that answers the calls Bazarr
-  makes, each pinned to its method
+  and with auditok, concurrent first analyses, RAR and 7z archives, a
+  `.strm` over HTTPS, PostgreSQL (its official image, from
+  `test/acceptance/testdata/images.Dockerfile`), a hostname that reads as
+  a number, and Sonarr and Radarr through a fake that answers the calls
+  Bazarr makes, each pinned to its method
 - **`test/upstream`** runs at lint time, not against an image: it reads
   `frontend/.nvmrc`, `bazarr.py` and `postgres-requirements.txt` from
   GitHub at `BAZARR_COMMIT`

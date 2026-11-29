@@ -450,8 +450,10 @@ Bazarr's copy first, checks that each package left in `libs/` still gets
 what it requires of the new release, and fails when Bazarr's own copy is
 already as new as the pin, so a replacement that no longer helps goes.
 
-The image also makes two small changes to Bazarr's own code, each a
-patch in `build/patches` that says why:
+The image also makes four small changes, each a patch in
+`build/patches` that says why. Three change Bazarr's own code, and one
+changes a bundled library's code, knowit's, which Bazarr ships in its
+`libs/`:
 
 - `main-wait.patch`: after the UI's Restart or Shutdown, Bazarr's main
   thread waits, 5 seconds at most, for the thread that writes the file
@@ -463,9 +465,21 @@ patch in `build/patches` that says why:
   database. Without it, a job that uses the database while it closes can
   end Bazarr before it writes the file that says it stopped, and the
   container exits 150, with SQLite's write-ahead log left behind.
+- `knowit-version.patch`, the bundled library's: knowit asks MediaInfo
+  for its version through a connection of its own. Without it, two
+  analyses that start at once, as Bazarr's Sonarr and Radarr syncs do at
+  every start, can read each other's answer, and one file is then listed
+  with no embedded subtitles.
+- `config-hostname.patch`: Bazarr's hostname setting stays text. Without
+  it, a hostname that reads as a number, as about one container
+  hostname in 160 does (such as `92976e276595`), is stored as a number,
+  and Bazarr then refuses every settings save, with a 406, until the
+  hostname is changed; a hostname saved as digits alone in the settings
+  is refused the same way. A `config.yaml` that already holds such a
+  number is repaired at the next start, to the container's hostname.
 
 The build applies each patch only to the code it was written for, and
-fails, naming the patch, when a new Bazarr changes that code. Both
+fails, naming the patch, when a new Bazarr changes that code. All four
 patches are in the image's SBOM, as changes to Bazarr. Nothing else in
 Bazarr is changed.
 
@@ -523,7 +537,7 @@ from a carrier, so the image names them in an SBOM,
 `io.github.divbast.scan.sboms` label declares, and the scan judges them
 by it. Each tool's component is its carrier's own; only where it sits in
 the image is added. The SBOM also names Bazarr, by its commit, with the
-two patches.
+four patches.
 
 ## Dependency updates
 
