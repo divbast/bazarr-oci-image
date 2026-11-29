@@ -28,10 +28,7 @@ jobs:
     name: stall
     uses: divbast/ci/.github/workflows/stall.yml@5a35010a14a01aab0f407b98b550cecf0eee2c49 # v5.5.0
     with:
-      # No slots: they count the slots that should have published, and this
-      # repository publishes nothing to ghcr.io. An app turns them on once
-      # its first image is public: README.md's "Making a new app", step 8.
-      checks: '["open","stuck","renovate","lookups","starved","flaky"]'
+      published: ghcr.io/divbast/bazarr:latest
     # Everything stall.yml's job asks for, slots or not: a called job that
     # asks for more than its caller grants fails.
     permissions:
