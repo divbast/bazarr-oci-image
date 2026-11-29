@@ -19,7 +19,7 @@ ARG BAZARR_COMMIT=8c68f16a1e12f8e7985baeb73fb4199b5149108a
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:607658e54ee1c9beb363e18d1db131cc7a8c361768c09523c435fc635e84c759
+ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:96a3c93ae9dc504536337b723004632ccc47761c9384c5350e44a33267d00c03
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -37,7 +37,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # headers and the libharfbuzz.so link name, so those two are taken from
 # that pinned .deb, beside the libharfbuzz0b they link, which apt
 # installs. Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:b0ca86f74c08861459092190d71bac669e7f7147c19939719c13f4d245b2f0ed AS toolchain
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:16e3e6ae75f861466739eddfa89d9447d8a177451caeb77a72c90c76572e9665 AS toolchain
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /tmp
 RUN rm /etc/apt/sources.list.d/debian.sources \
