@@ -244,26 +244,34 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
-# Three changes, each a patch in build/patches that says why: two to
+# Four changes, each a patch in build/patches that says why: three to
 # Bazarr's own code, and one to a bundled library's code. main-wait.patch:
 # bazarr/main.py waits, 5 s at most, for the request thread that shuts
 # Bazarr down or restarts it, so that the thread writes its stop or
 # restart file before the process ends. stop-jobs.patch: on SIGINT,
 # app/server.py stops the scheduler and the job queue's pending jobs, and
 # waits, 2 s at most, for running jobs to end before the database closes.
-# knowit-version.patch: knowit, which Bazarr vendors in libs/, reads
-# MediaInfoLib's version through a handle of its own, not through the
-# buffer MediaInfoLib shares between threads. Each is applied only where it
-# fits exactly: for the first, start() still the file's last line and
-# waitress's request threads still named waitress-N; for the second, the
-# job queue still running each job in a thread whose target is its
-# _run_job, behind _queue_lock, with its pending and running jobs in
-# deques, and the scheduler still an aps_scheduler with get_running_tasks;
-# for the third, knowit still taking the handle from pymediainfo's
-# _get_library and asking for the version with no handle, and pymediainfo
-# still giving each caller a handle from MediaInfo_New; and for all three,
-# every line of the patch's context as it was.
-COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch /tmp/patches/
+# knowit-version.patch, the bundled library's: knowit, which Bazarr
+# vendors in libs/, reads MediaInfoLib's version through a handle of its
+# own, not through the buffer MediaInfoLib shares between threads.
+# config-hostname.patch: app/config.py sets general.hostname back to a
+# string after each validation, the start's and each save's, once
+# Dynaconf's TOML parsing of the defaults is done, and a save keeps it a
+# string. Each is applied only where it fits exactly: for
+# the first, start() still the file's last line and waitress's request
+# threads still named waitress-N; for the second, the job queue still
+# running each job in a thread whose target is its _run_job, behind
+# _queue_lock, with its pending and running jobs in deques, and the
+# scheduler still an aps_scheduler with get_running_tasks; for the third,
+# knowit still taking the handle from pymediainfo's _get_library and
+# asking for the version with no handle, and pymediainfo still giving each
+# caller a handle from MediaInfo_New; for the fourth, the hostname
+# validator still defaulting to platform.node() with is_type_of=str, the
+# validation loop still ending on stop_bazarr(EXIT_VALIDATION_ERROR), a
+# save still validated with settings.validators.validate(), and str_keys
+# still as upstream lists it; and for all four, every line of the
+# patch's context as it was.
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         && grep -qF 'name=f"waitress-{thread_no}"' libs/waitress/task.py \
@@ -288,9 +296,18 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must take the handle from MediaInfo._get_library and ask for the version with MediaInfo_Option(None, ...), and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
         exit 1; \
     fi \
+    && if ! { grep -qF "    Validator('general.hostname', must_exist=True, default=platform.node(), is_type_of=str)," bazarr/app/config.py \
+        && grep -qF '            stop_bazarr(EXIT_VALIDATION_ERROR)' bazarr/app/config.py \
+        && grep -qF "str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password']" bazarr/app/config.py \
+        && grep -qF '        settings.validators.validate()' bazarr/app/config.py \
+        && git apply --check /tmp/patches/config-hostname.patch; }; then \
+        echo "ERROR: build/patches/config-hostname.patch does not fit Bazarr ${BAZARR_VERSION}: app/config.py must default general.hostname to platform.node() with is_type_of=str, end its validation loop on stop_bazarr(EXIT_VALIDATION_ERROR), validate a save with settings.validators.validate() before it writes, and list str_keys as upstream did. Check whether upstream still lets Dynaconf turn the hostname into a number, then update or remove the patch" >&2; \
+        exit 1; \
+    fi \
     && git apply /tmp/patches/main-wait.patch \
     && git apply /tmp/patches/stop-jobs.patch \
     && git apply /tmp/patches/knowit-version.patch \
+    && git apply /tmp/patches/config-hostname.patch \
     && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \
@@ -535,7 +552,7 @@ RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-ha
 FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
-COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch /tmp/patches/
+COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:a37d182b01ee0379654a5cbdc3505636272580c55fbf2b867faae7790f217420 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:d021e900d2f9726aee7db71611393ed2e48afa968f458b2e0b1cca2440ff30ca /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:0fe1681bfdf2614f464d655eff69337185fd41c374cf38b38fee0fd2aa453b92 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
@@ -574,14 +591,15 @@ missing = expected - {c["name"] for c in components}
 if missing:
     sys.exit("ERROR: the carriers' SBOMs lack " + ", ".join(sorted(missing)))
 
-# Bazarr itself: the commit it is built from, and the three changes made
-# to what it ships, build/patches/main-wait.patch, stop-jobs.patch and
-# knowit-version.patch, each whole, in the order the build applies them,
-# as its pedigree. The third is to its bundled knowit, which upstream ships
-# in Bazarr's own tree, libs/, and so is Bazarr's pedigree too.
+# Bazarr itself: the commit it is built from, and the four changes made
+# to what it ships, build/patches/main-wait.patch, stop-jobs.patch,
+# knowit-version.patch and config-hostname.patch, each whole, in the order
+# the build applies them, as its pedigree. The third is to its bundled
+# knowit, which upstream ships in Bazarr's own tree, libs/, and so is
+# Bazarr's pedigree too.
 version, commit = os.environ["BAZARR_VERSION"], os.environ["BAZARR_COMMIT"]
 patches = []
-for name in ("main-wait.patch", "stop-jobs.patch", "knowit-version.patch"):
+for name in ("main-wait.patch", "stop-jobs.patch", "knowit-version.patch", "config-hostname.patch"):
     with open("/tmp/patches/" + name) as f:
         patches.append({"type": "unofficial", "diff": {"text": {"contentType": "text/x-diff", "content": f.read()}}})
 components.insert(0, {
