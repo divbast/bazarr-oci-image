@@ -38,9 +38,12 @@
 //     renovate.json extends, with a rule for each pin of pins.txt that
 //     upstream or a package of its own lock bounds from above, as pip check
 //     reads the packages' requirements, so Renovate proposes no version of
-//     it the build would refuse.
+//     it the build would refuse;
+//   - ty.toml: its python-version, set to that Python, so ty checks the
+//     app's own code against the Python the image runs.
 //
-// Renovate runs it in each pull request that moves one of those pins.
+// Renovate runs it in each pull request that moves one of those pins, or
+// the DHI Python.
 // With -check it writes nothing, prints a unified diff of each file that
 // differs from what it would write, and exits 1 if any does, so CI holds
 // the locks to the pins.

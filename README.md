@@ -618,7 +618,9 @@ gh variable set BAZARR_AUTOMERGE --body disabled
 - `go run ./cmd/divbast-pins` writes `python/requirements.lock`,
   `python/build.lock`, `python/vendored.lock`, `python/files.txt` and
   `python/renovate-bounds.json` from the pins, after a change to
-  `python/pins.txt` or to the Containerfile's pins.
+  `python/pins. It also sets `ty.toml`'s `python-version` to the Containerfile's
+  Python. Renovate runs it in each pull request that moves a pin of
+  `python/pins.txt` or the DHI Python.txt` or to the Containerfile's pins.
 - `just fixtures` makes the suite's media files again, in
   `test/fixtures/Containerfile`'s build, never on the host.
 - `just archive` and `just scan` write the image as an OCI archive, then
