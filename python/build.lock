@@ -3,8 +3,8 @@
 # Do not edit it: change the pins, then run go run ./cmd/divbast-pins again.
 
 # pins.txt: builds lxml and numpy from source; it moves with lxml, since each lxml release names the Cython its build needs
-cython==3.2.9 \
-    --hash=sha256:a2b0e87f6b80790c929308ca0831d686f7a180feab684fe8cd4a4380bd96aaca
+cython==3.3.2 \
+    --hash=sha256:93ebae3f7d1cd0ce5e49cdc8df2e83c54596fe2f1971767738efb78f43e4032b
 
 # pins.txt: builds numpy from source, for meson-python
 meson==1.12.1 \
