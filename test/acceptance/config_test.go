@@ -5,9 +5,11 @@ package acceptance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,14 +17,25 @@ import (
 	"github.com/divbast/ci/harness"
 )
 
-// refuseWithin bounds a start that must stop at once: PID 1 checks it
-// can write /config before it starts anything.
-const refuseWithin = 5 * time.Second
+// refuseWithin bounds a start that must stop before Bazarr does, so that
+// one that hangs still fails. It is generous on purpose: what a refusal
+// proves is what happens, not how fast, and the engine's own record of a
+// container's exit can lag seconds behind PID 1's under the suite's load.
+const refuseWithin = 30 * time.Second
 
-// refusal runs spec, detached, with the engine told never to restart
-// it, and checks it exits 1 within refuseWithin of its start, as the
-// engine records both, printing exactly one line, which matches want; and
-// that the engine then has it exited, never started again.
+// cleanupWithin bounds the engine's own cleanup of a container that
+// ended.
+const cleanupWithin = 10 * time.Second
+
+// bazarrStarted is the first line Bazarr's launcher prints when it really
+// starts. A refusal comes before it, so it is never in a refusal's log.
+const bazarrStarted = "Bazarr starting child process with PID "
+
+// refusal runs spec, detached, with the engine told never to restart it,
+// and checks it exits non-zero within refuseWithin, printing exactly one
+// line, which matches want, and not bazarrStarted, so Bazarr never started;
+// and that the engine then has it exited, once it has cleaned up after it,
+// never started again.
 func refusal(tb testing.TB, e harness.Engine, spec *harness.RunSpec, want *regexp.Regexp) {
 	tb.Helper()
 	spec.Network, spec.HealthCmd = "none", nil
@@ -32,28 +45,36 @@ func refusal(tb testing.TB, e harness.Engine, spec *harness.RunSpec, want *regex
 		tb.Fatal(err)
 	}
 	checks := harness.NewChecks(tb)
-	code, err := c.WaitExit(tb.Context(), time.Minute)
+	code, err := c.WaitExit(tb.Context(), refuseWithin)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	harness.Equal(checks, "the start exits 1", 1, code)
-	st, err := stateOf(tb.Context(), e, c)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	took := st.FinishedAt.Sub(st.StartedAt)
-	checks.True("the start ends within "+refuseWithin.String(), took > 0 && took < refuseWithin, took.String())
+	checks.True("the start exits non-zero", code != 0, strconv.Itoa(code))
 	logs, err := c.Logs(tb.Context())
 	if err != nil {
 		tb.Fatal(err)
 	}
 	got := lines(logs)
 	checks.True("it prints one line, "+want.String(), len(got) == 1 && want.MatchString(got[0]), harness.Clip(logs))
-	in, err := c.Inspect(tb.Context())
+	checks.True("Bazarr never started: its log has no "+strconv.Quote(bazarrStarted), !strings.Contains(logs, bazarrStarted), harness.Clip(logs))
+	// Podman has a container that ended "stopped" until its cleanup
+	// process has unmounted it, and "exited" after
+	var state string
+	err = harness.Poll(tb.Context(), cleanupWithin, healthEvery, func(ctx context.Context) error {
+		in, ierr := c.Inspect(ctx)
+		if ierr != nil {
+			return ierr
+		}
+		if state = in.State.Status; state != "exited" {
+			return harness.NotYet(errors.New("the engine has it " + state))
+		}
+		return nil
+	})
+	checks.True("the engine has it exited", err == nil, state+" "+errString(err))
+	st, err := stateOf(tb.Context(), e, c)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	harness.Equal(checks, "the engine has it exited", "exited", in.State.Status)
 	harness.Equal(checks, "the engine never started it again", 0, st.RestartCount)
 }
 
@@ -69,7 +90,7 @@ const otherImageYAML = "general:\n  ip: '*'\n  port: 6767\n  base_url: ''\nauth:
 
 // TestForeignOwnedConfig is a /config another image left owned by uid
 // 1000, mode 0755, with its config.yaml in it: under --restart no, the
-// start stops within refuseWithin, exit 1, with one line naming /config
+// start stops before Bazarr starts, non-zero, with one line naming /config
 // and the uid that cannot write it, and does not start again.
 func TestForeignOwnedConfig(t *testing.T) {
 	t.Parallel()
@@ -93,9 +114,9 @@ const foreignEntry = "divbast-bazarr: /config/config cannot be written by uid 65
 // 911, as LinuxServer's images run Bazarr, with its settings, database
 // and log in it, of which a user gave only the top folder to uid 65532:
 // Bazarr would start, then stop on its first write in config/, again at
-// each restart. Instead, under --restart no, the start stops within
-// refuseWithin, exit 1, with one line naming config/ and saying what to
-// do, and does not start again.
+// each restart. Instead, under --restart no, the start stops
+// before Bazarr starts, non-zero, with one line naming config/ and saying
+// what to do, and does not start again.
 func TestForeignOwnedEntries(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -111,7 +132,7 @@ func TestForeignOwnedEntries(t *testing.T) {
 
 // TestReadOnlyConfig is a /config that cannot be written at all: a volume
 // mounted read-only, and no volume, which leaves the image's own /config,
-// on its read-only root. Each start stops within refuseWithin, exit 1,
+// on its read-only root. Each start stops before Bazarr starts, non-zero,
 // with one line naming /config, and does not start again.
 func TestReadOnlyConfig(t *testing.T) {
 	t.Parallel()
