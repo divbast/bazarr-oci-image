@@ -302,8 +302,10 @@ input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
 - the three carriers' digests, no hold;
 - each line of `python/pins.txt`, with `go run ./cmd/divbast-pins` as a
   post-upgrade task, so the locks move in the same PR;
-- the DHI images, the Python runtime and `-dev` in one group, and the
-  build stages' DHI packages in another.
+- the DHI images, the Python runtime and `-dev` in one group, which
+  also runs `go run ./cmd/divbast-pins`, so the locks, a build backend's
+  wheels and `ty.toml`'s `python-version` follow the image's Python, and
+  the build stages' DHI packages in another.
 
 **A Renovate change is proven by a local-platform lookup**, ci's pinned
 Renovate image, `RENOVATE_PLATFORM=local`, `--dry-run=lookup`, with this
