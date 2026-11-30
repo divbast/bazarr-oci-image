@@ -555,7 +555,7 @@ ARG BAZARR_COMMIT
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:f141fe1b383f5b3f0fd2764b31e6b576fee8dcfba016c9e9e162807669b6ab8c /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:422419dcea899530214ce6561191dc2d68c7d6543ec428582f23a8d9566f9680 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:6c8f5c0bf5b221242cea894eb55e36b8aa8106c485b34167dd82a9987887c352 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:d657dd0256494a9be77e4fe408e1750d9e5979537ca11b7efda067676d22a9df /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN install -d /out \
     && python3 - >/out/sbom.cdx.json <<'EOF'
@@ -681,11 +681,11 @@ COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr
 # Bazarr's knowit loads it from /usr/local/mediainfo/lib.
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:f141fe1b383f5b3f0fd2764b31e6b576fee8dcfba016c9e9e162807669b6ab8c --chmod=0755 /unrar /usr/local/bin/unrar
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:422419dcea899530214ce6561191dc2d68c7d6543ec428582f23a8d9566f9680 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:6c8f5c0bf5b221242cea894eb55e36b8aa8106c485b34167dd82a9987887c352 --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:6c8f5c0bf5b221242cea894eb55e36b8aa8106c485b34167dd82a9987887c352 /lib/ /usr/local/mediainfo/lib/
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:d657dd0256494a9be77e4fe408e1750d9e5979537ca11b7efda067676d22a9df --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:d657dd0256494a9be77e4fe408e1750d9e5979537ca11b7efda067676d22a9df /lib/ /usr/local/mediainfo/lib/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:f141fe1b383f5b3f0fd2764b31e6b576fee8dcfba016c9e9e162807669b6ab8c /doc/unrar /usr/local/share/doc/unrar
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:422419dcea899530214ce6561191dc2d68c7d6543ec428582f23a8d9566f9680 /doc/ffmpeg /usr/local/share/doc/ffmpeg
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:6c8f5c0bf5b221242cea894eb55e36b8aa8106c485b34167dd82a9987887c352 /doc/mediainfo /usr/local/share/doc/mediainfo
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:d657dd0256494a9be77e4fe408e1750d9e5979537ca11b7efda067676d22a9df /doc/mediainfo /usr/local/share/doc/mediainfo
 COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
 # Bazarr's directory, empty and uid 65532's, and not a VOLUME: a new named
 # volume mounted here takes its owner from it, so Bazarr can write to it.
