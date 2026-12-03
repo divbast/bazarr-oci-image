@@ -5,8 +5,8 @@
 --no-binary lxml,numpy,pillow,psycopg2,webrtcvad-wheels
 
 # pins.txt: upstream leaves it unpinned (>=4.3.0); built from source
-lxml==6.2.0 \
-    --hash=sha256:07f185a5757e24bef8ebfe1eeeae4ea903f0a168b647f2b9bd1c88193ca0c412
+lxml==6.2.1 \
+    --hash=sha256:6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6
 
 # pins.txt: upstream leaves it unpinned (>=1.12.0,<2.4.0); built from source
 numpy==2.3.5 \
