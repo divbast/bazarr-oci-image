@@ -2,7 +2,7 @@
 setuptools==84.2.1
 
 # upstream leaves it unpinned: lxml>=4.3.0
-lxml==6.2.0
+lxml==6.2.1
 
 # upstream leaves it unpinned: numpy>=1.12.0,<2.4.0
 numpy==2.3.5
