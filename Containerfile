@@ -48,7 +48,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         curl=8.14.1-2+deb13u7+dhi1 \
         g++=4:14.2.0-1+deb13u0+dhi0 \
         gcc=4:14.2.0-1+deb13u0+dhi0 \
-        git=1:2.47.3-0+deb13u1+dhi3 \
+        git=1:2.47.3-0+deb13u1+dhi4 \
         gpg=2.4.7-21+deb13u1+dhi5 \
         gpg-agent=2.4.7-21+deb13u1+dhi5 \
         gzip=1.13-1+deb13u1+dhi1 \
@@ -61,7 +61,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         liblcms2-dev=2.16-2+deb13u2+dhi2 \
         libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
         libpq-dev=18.7-3+dhi \
-        libssl-dev=3.5.9-1~deb13u1+dhi2 \
+        libssl-dev=3.5.9-1~deb13u1+dhi3 \
         libtiff-dev=4.7.0-3+deb13u3+dhi3 \
         libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
         libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
