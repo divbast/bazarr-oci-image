@@ -561,7 +561,7 @@ FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:6417503bcbff04fd17a6214845882627ea4d55a909bddd00186c05d6533c3eda /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:b1c6066724e9f301dc21cf8ff5129a82faf434aca50088d9bae7c824424260c6 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:ccf051db469e805868c7261bd5447053437a2b685fdf57742ba1a84dcad7252c /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -687,11 +687,11 @@ COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr
 # unrar, FFmpeg and MediaInfo from divbast/native-tools, with the licence
 # notices each carrier ships. MediaInfo's library is for Python's ctypes:
 # Bazarr's knowit loads it from /usr/local/mediainfo/lib.
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:6417503bcbff04fd17a6214845882627ea4d55a909bddd00186c05d6533c3eda --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 --chmod=0755 /unrar /usr/local/bin/unrar
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:b1c6066724e9f301dc21cf8ff5129a82faf434aca50088d9bae7c824424260c6 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:ccf051db469e805868c7261bd5447053437a2b685fdf57742ba1a84dcad7252c --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:ccf051db469e805868c7261bd5447053437a2b685fdf57742ba1a84dcad7252c /lib/ /usr/local/mediainfo/lib/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:6417503bcbff04fd17a6214845882627ea4d55a909bddd00186c05d6533c3eda /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /doc/unrar /usr/local/share/doc/unrar
 COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:b1c6066724e9f301dc21cf8ff5129a82faf434aca50088d9bae7c824424260c6 /doc/ffmpeg /usr/local/share/doc/ffmpeg
 COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:ccf051db469e805868c7261bd5447053437a2b685fdf57742ba1a84dcad7252c /doc/mediainfo /usr/local/share/doc/mediainfo
 COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
