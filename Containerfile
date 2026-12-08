@@ -60,7 +60,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         libjpeg62-turbo-dev=1:2.1.5-4+deb13u0+dhi0 \
         liblcms2-dev=2.16-2+deb13u2+dhi2 \
         libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
-        libpq-dev=18.7-3+dhi \
+        libpq-dev=19.0-0+dhi \
         libssl-dev=3.5.9-1~deb13u1+dhi3 \
         libtiff-dev=4.7.0-3+deb13u3+dhi3 \
         libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
@@ -171,7 +171,7 @@ RUN apt-get update; \
         libopenjp2-7=2.5.3-2.1~deb13u2+dhi3 \
         libpcre2-8-0=10.46-1~deb13u3+dhi0 \
         libpng16-16t64=1.6.48-1+deb13u6+dhi0 \
-        libpq5=18.7-3+dhi \
+        libpq5=19.0-0+dhi \
         librav1e0.7=0.7.1-9+deb13u0+dhi0 \
         libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2 \
         libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2 \
