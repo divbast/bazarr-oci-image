@@ -145,10 +145,18 @@ Each was measured on the built image, under the contract's confinement:
 - **Every stage is a Docker Hardened Image, by digest**, verified by
   `divbast-verify-images` before anything builds, and every apt package a
   stage installs is DHI's: the toolchain stage deletes Debian's sources
-  first. Each package is pinned `name=version`, one a line, which
-  Renovate's deb manager reads. libharfbuzz-dev cannot be installed (it
-  needs GObject packages DHI does not build), so its headers and link
-  name come from its pinned `.deb`
+  first. The packages are `apt.toml`'s roots, `name=version`, per stage;
+  divbast/ci's `divbast-apt-lock` resolves them for amd64 and arm64 into
+  `apt.lock.json`, every dependency at its exact build and with its
+  `.deb`'s sha256, and each stage installs or downloads exactly that list
+  with ci's `apt-locked`, from the build context `divbast-ci`. An exact
+  `-dev` dependency whose older build the `-dev` image already has
+  installed is a root beside it (libpq5 and postgresql-client-18 with
+  libpq-dev, libcurl4t64 with curl, libssl3t64 with libssl-dev), or apt
+  refuses the `-dev` package. `just lint` runs `divbast-apt-lock -check`.
+  libharfbuzz-dev cannot be installed (it needs GObject packages DHI does
+  not build), so the `harfbuzz` stage downloads its `.deb` alone, as
+  `nodeps`, and the toolchain takes its headers and link name
 - **Bazarr is fetched by commit**, and the tag `v${BAZARR_VERSION}`,
   peeled, must still name it. Bazarr signs nothing. `BAZARR_VERSION` and
   `BAZARR_COMMIT` stay adjacent and in that order: Renovate's regex reads
@@ -305,7 +313,15 @@ input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
 - the DHI images, the Python runtime and `-dev` in one group, which
   also runs `go run ./cmd/divbast-pins`, so the locks, a build backend's
   wheels and `ty.toml`'s `python-version` follow the image's Python, and
-  the build stages' DHI packages in another.
+  the build stages' DHI packages in another, `DHI build packages`, from
+  divbast/renovate-config's manager over `apt.toml`; libpq-dev and libpq5
+  stay below 19, with TestPostgres's PostgreSQL;
+- DHI's index date in `apt.toml`, at most daily. Every change to
+  `apt.toml`, this and the images' included, runs
+  `go run ./cmd/divbast-ci-checkout` and
+  `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
+  in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
+  copy of ci's, which `go-lint` checks
 
 **A Renovate change is proven by a local-platform lookup**, ci's pinned
 Renovate image, `RENOVATE_PLATFORM=local`, `--dry-run=lookup`, with this
@@ -372,6 +388,8 @@ default branch: RED before the change, GREEN after.
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
 - `go run ./cmd/divbast-pins`: the locks from the pins
+- `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
+  `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
 
 ## Code quality
