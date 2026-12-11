@@ -23,21 +23,19 @@
       "managerFilePatterns": ["/^python/pins\\.txt$/"],
       "matchStrings": ["(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)==(?<currentValue>\\S+)"],
       "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
-      "description": "The packages the Containerfile's toolchain and runtimelibs stages install, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as rustc, cargo and libpq, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
-      "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=;]*) \\\\"],
-      "datasourceTemplate": "deb",
-      "registryUrlTemplate": "https://dhi.io/deb/debian/main?suite=trixie&components=main&binaryArch=amd64"
     }
   ],
   "packageRules": [
     {
-      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at the major of the libpq Bazarr's psycopg2 is built against, DHI's libpq-dev in the Containerfile, now 18. Lift this when that libpq moves to a new major.",
+      "description": "TestPostgres's PostgreSQL (test/acceptance/testdata/images.Dockerfile) stays at the major of the libpq Bazarr's psycopg2 is built against, DHI's libpq-dev in apt.toml, now 18. Lift this when that libpq moves to a new major.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/library/postgres"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "psycopg2 is built against DHI's libpq-dev, and the runtime loads its libpq5, at PostgreSQL 18, the major TestPostgres's PostgreSQL and postgresql-client-18 in apt.toml are on. apt.toml lists the two at the same build, and divbast/renovate-config's DHI build packages group moves both in one pull request, majors included, so both stay below 19 here. Lift this with the rule above, and rename postgresql-client-18, when the image moves to a new major.",
+      "matchDatasources": ["deb"],
+      "matchDepNames": ["libpq-dev", "libpq5"],
       "allowedVersions": "<19"
     },
     {
@@ -100,14 +98,6 @@
       "matchDatasources": ["pypi"],
       "matchPackageNames": ["urllib3"],
       "allowedVersions": "<3"
-    },
-    {
-      "description": "The packages the toolchain and runtimelibs stages install move together, in one pull request, and merge once every check passes.",
-      "matchManagers": ["custom.regex"],
-      "matchDatasources": ["deb"],
-      "groupName": "DHI build packages",
-      "commitMessagePrefix": "build:",
-      "automerge": true
     }
   ]
 }

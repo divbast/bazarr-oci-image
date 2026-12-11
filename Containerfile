@@ -23,60 +23,49 @@ ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:0a2adb09556ce899dd34c729
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
-# The tools every build stage below uses, from DHI's own repository alone:
-# Debian's sources are deleted first, so apt takes nothing DHI does not
-# build, and fails on anything it lacks rather than falling back. Each
-# package is pinned, one name=version a line, to DHI's build, which
-# Renovate's deb manager reads; DHI deletes a superseded build, so a pin
-# can fail the build until Renovate's PR moves it. Beside SABnzbd's set:
-# the headers the compiled Python packages build against, libxml2's and
-# libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
-# FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
 # DHI's libharfbuzz-dev cannot be installed: it depends on GObject
 # introspection packages DHI does not build. Pillow needs only its C
-# headers and the libharfbuzz.so link name, so those two are taken from
-# that pinned .deb, beside the libharfbuzz0b they link, which apt
-# installs. Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:4faac7ac990d828d0903e3045b8b4a76acc8823d8484f6c086ae6e4cb061ed77 AS toolchain
+# headers and the libharfbuzz.so link name, so this stage downloads that
+# .deb alone, at the build and sha256 apt.lock.json locks, and keeps those
+# two, which the toolchain takes beside the libharfbuzz0b they link.
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:4faac7ac990d828d0903e3045b8b4a76acc8823d8484f6c086ae6e4cb061ed77 AS harfbuzz
+ARG TARGETARCH
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/apt-lock/apt-locked /usr/local/bin/
+COPY apt.lock.json /tmp/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-WORKDIR /tmp
 RUN rm /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        binutils=2.44-3+deb13u0+dhi10 \
-        cargo=1.100.1-0 \
-        curl=8.14.1-2+deb13u7+dhi1 \
-        g++=4:14.2.0-1+deb13u0+dhi0 \
-        gcc=4:14.2.0-1+deb13u0+dhi0 \
-        git=1:2.47.3-0+deb13u1+dhi4 \
-        gpg=2.4.7-21+deb13u1+dhi5 \
-        gpg-agent=2.4.7-21+deb13u1+dhi5 \
-        gzip=1.13-1+deb13u1+dhi1 \
-        libavif-dev=1.2.1-1.2+deb13u0+dhi0 \
-        libffi-dev=3.4.8-2+deb13u0+dhi2 \
-        libfreetype-dev=2.13.3+dfsg-1+deb13u2+dhi0 \
-        libfribidi-dev=1.0.16-1+deb13u0+dhi0 \
-        libharfbuzz0b=10.2.0-1+deb13u1+dhi2 \
-        libjpeg62-turbo-dev=1:2.1.5-4+deb13u0+dhi0 \
-        liblcms2-dev=2.16-2+deb13u2+dhi2 \
-        libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
-        libpq-dev=18.7-3+dhi \
-        libssl-dev=3.5.9-1~deb13u1+dhi3 \
-        libtiff-dev=4.7.0-3+deb13u3+dhi3 \
-        libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
-        libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
-        libxslt1-dev=1.1.35-1.2+deb13u3+dhi2 \
-        make=4.4.1-2+deb13u0+dhi1 \
-        pkgconf=1.8.1-4+deb13u0+dhi1 \
-        rustc=1.100.1-0 \
-        zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0 \
-    && apt-get download \
-        libharfbuzz-dev=10.2.0-1+deb13u1+dhi2 \
-    && dpkg-deb --fsys-tarfile libharfbuzz-dev_*.deb \
-        | tar -x -C / --wildcards './usr/include/harfbuzz/*' './usr/lib/*/libharfbuzz.so' \
-    && test -f /usr/include/harfbuzz/hb-ft.h \
-    && rm libharfbuzz-dev_*.deb \
+    && apt-locked download harfbuzz /tmp/debs \
+    && install -d /out \
+    && dpkg-deb --fsys-tarfile /tmp/debs/libharfbuzz-dev_*.deb \
+        | tar -x -C /out --wildcards './usr/include/harfbuzz/*' './usr/lib/*/libharfbuzz.so' \
+    && test -f /out/usr/include/harfbuzz/hb-ft.h \
+    && rm -rf /tmp/debs /var/lib/apt/lists/*
+
+# The tools every build stage below uses, from DHI's own repository alone:
+# Debian's sources are deleted first, so apt takes nothing DHI does not
+# build, and fails on anything it lacks rather than falling back. The
+# packages are apt.toml's toolchain stage, installed by ci's apt-locked at
+# exactly the builds apt.lock.json locks for the architecture, every
+# dependency included, and nothing more: divbast-apt-lock resolves the
+# lock, and Renovate moves apt.toml and regenerates it. Beside SABnzbd's
+# set: the headers the compiled Python packages build against, libxml2's
+# and libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
+# FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
+# Python's headers come with the image.
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:4faac7ac990d828d0903e3045b8b4a76acc8823d8484f6c086ae6e4cb061ed77 AS toolchain
+ARG TARGETARCH
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/apt-lock/apt-locked /usr/local/bin/
+COPY apt.lock.json /tmp/
+WORKDIR /tmp
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN rm /etc/apt/sources.list.d/debian.sources \
+    && apt-locked install toolchain \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=harfbuzz /out /
 # The check each native binary below must pass: position-independent, bound
 # at load, with a read-only relocation table, and needing no library the
 # runtime image does not ship, read from that image's own tree, as
@@ -109,12 +98,13 @@ EOF
 
 # The system libraries the compiled Python packages load beyond the
 # runtime's own, from DHI's repository, as Calibre's runtimelibs stage
-# takes its own: each a pinned .deb, unpacked into /out, which the image
-# takes as it is. A runtime has no dpkg to install them, so each package's
+# takes its own: apt.toml's runtimelibs stage, each .deb downloaded by
+# ci's apt-locked at the build and sha256 apt.lock.json locks for the
+# architecture, and unpacked into /out, which the image takes as it is. A runtime has no dpkg to install them, so each package's
 # control file goes to /var/lib/dpkg/status.d/<name>, as DHI lists the
 # runtime's own packages there, and the scanners read it. The list is the
 # packages the built extensions link, and every package those depend on,
-# as apt resolved them against the runtime's packages: libxml2 and
+# as divbast-apt-lock resolved them against the runtime's packages: libxml2 and
 # libxslt1.1, which holds libexslt too, for lxml, with the libgcrypt20 and
 # libgpg-error0 libexslt links; libjpeg62-turbo, libtiff6, libwebp7,
 # libwebpmux3, libwebpdemux2, libavif16, libfreetype6, libharfbuzz0b,
@@ -134,58 +124,12 @@ EOF
 # programs and its empty schema and module folders, which nothing in the
 # image runs or reads.
 FROM toolchain AS runtimelibs
+ARG TARGETARCH
 COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /tmp/debs
-RUN apt-get update; \
+RUN apt-locked download runtimelibs /tmp/debs; \
     install -d /out/var/lib/dpkg/status.d; \
-    apt-get download \
-        libabsl20240722=20240722.0-4+deb13u0+dhi0 \
-        libaom3=3.12.1-1+deb13u1+dhi1 \
-        libatomic1=14.2.0-19+deb13u0+dhi9 \
-        libavif16=1.2.1-1.2+deb13u0+dhi0 \
-        libblkid1=2.41.5-0+deb13u1+dhi3 \
-        libbrotli1=1.1.0-2+deb13u1+dhi2 \
-        libcom-err2=1.47.2-3+deb13u0+dhi1 \
-        libdav1d7=1.5.1-1+deb13u0+dhi0 \
-        libdeflate0=1.23-2+deb13u0+dhi0 \
-        libfreetype6=2.13.3+dfsg-1+deb13u2+dhi0 \
-        libfribidi0=1.0.16-1+deb13u0+dhi0 \
-        libgav1-1=0.19.0-3+deb13u0+dhi0 \
-        libgcrypt20=1.11.0-7+deb13u1+dhi1 \
-        libglib2.0-0t64=2.84.4-3~deb13u5+dhi2 \
-        libgpg-error0=1.51-4+deb13u0+dhi2 \
-        libgraphite2-3=1.3.14-2+deb13u1+dhi0 \
-        libgssapi-krb5-2=1.21.3-5+deb13u2+dhi1 \
-        libharfbuzz0b=10.2.0-1+deb13u1+dhi2 \
-        libjbig0=2.1-6.1+deb13u0+dhi1 \
-        libjpeg62-turbo=1:2.1.5-4+deb13u0+dhi0 \
-        libk5crypto3=1.21.3-5+deb13u2+dhi1 \
-        libkeyutils1=1.6.3-6+deb13u0+dhi1 \
-        libkrb5-3=1.21.3-5+deb13u2+dhi1 \
-        libkrb5support0=1.21.3-5+deb13u2+dhi1 \
-        liblcms2-2=2.16-2+deb13u2+dhi2 \
-        libldap2=2.6.10+dfsg-1+deb13u0+dhi1 \
-        liblerc4=4.0.0+ds-5+deb13u0+dhi1 \
-        libmount1=2.41.5-0+deb13u1+dhi3 \
-        libopenjp2-7=2.5.3-2.1~deb13u2+dhi3 \
-        libpcre2-8-0=10.46-1~deb13u3+dhi0 \
-        libpng16-16t64=1.6.48-1+deb13u6+dhi0 \
-        libpq5=18.7-3+dhi \
-        librav1e0.7=0.7.1-9+deb13u0+dhi0 \
-        libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libselinux1=3.8.1-1+deb13u0+dhi2 \
-        libsharpyuv0=1.5.0-0.1+deb13u0+dhi0 \
-        libsvtav1enc2=2.3.0+dfsg-1+deb13u0+dhi0 \
-        libtiff6=4.7.0-3+deb13u3+dhi3 \
-        libwebp7=1.5.0-0.1+deb13u0+dhi0 \
-        libwebpdemux2=1.5.0-0.1+deb13u0+dhi0 \
-        libwebpmux3=1.5.0-0.1+deb13u0+dhi0 \
-        libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
-        libxslt1.1=1.1.35-1.2+deb13u3+dhi2 \
-        libyuv0=0.0.1904.20250204-1+deb13u0+dhi0 \
-        ; \
     for deb in /tmp/debs/*.deb; do \
         name=$(dpkg-deb -f "${deb}" Package); \
         if [[ -e "/runtime/var/lib/dpkg/status.d/${name}" ]]; then \
@@ -201,7 +145,7 @@ RUN apt-get update; \
     done >/tmp/status; \
     if ! apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1; then \
         cat /tmp/check >&2; \
-        echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
+        echo "ERROR: a runtime package needs one apt.lock.json does not download: add it to the runtimelibs stage of apt.toml and regenerate the lock" >&2; \
         exit 1; \
     fi; \
     rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /out/usr/share/doc-base \
