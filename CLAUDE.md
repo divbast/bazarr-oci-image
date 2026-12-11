@@ -155,9 +155,10 @@ Each was measured on the built image, under the contract's confinement:
   libpq-dev, libssl3t64 with libssl-dev), or apt refuses the `-dev`
   package; libcurl4t64 is one for git, at the build that works with that
   libssl3t64, since apt takes the newest and never goes back. `just lint`
-  runs `divbast-apt-lock -check`. libharfbuzz-dev cannot be installed (it needs GObject packages DHI does
-  not build), so the `harfbuzz` stage downloads its `.deb` alone, as
-  `nodeps`, and the toolchain takes its headers and link name
+  runs `divbast-apt-lock -check`. libharfbuzz-dev cannot be installed
+  (it needs GObject packages DHI does not build), so the `harfbuzz`
+  stage downloads its `.deb` alone, as `nodeps`, and the toolchain takes
+  its headers and link name
 - **Bazarr is fetched by commit**, and the tag `v${BAZARR_VERSION}`,
   peeled, must still name it. Bazarr signs nothing. `BAZARR_VERSION` and
   `BAZARR_COMMIT` stay adjacent and in that order: Renovate's regex reads
@@ -307,11 +308,18 @@ Each was measured on the built image, under the contract's confinement:
     `leave_out` upstream no longer names, a `drop` nothing requires any
     more, and a `drop` the project names itself each fail the command;
   - `build`: the build backends, the group `build`, with a comment saying
-    what each builds;
+    what each builds. Each has a lower bound, the oldest release a source
+    release asks for, with that source in its comment;
   - `vendored`: the six releases that replace Bazarr's copies in `libs/`,
-    the group `vendored`. What `libs/` asks of one is written as its
-    range, urllib3's `<3` for the requests there: lift it as its comment
-    says
+    the group `vendored`. Each lower bound is the version of the copy in
+    `libs/`, which `replace_libs.py` requires the release to be newer
+    than. What `libs/` asks of one is written as its range, urllib3's
+    `<3` for the requests there: lift it as its comment says
+- **Every entry `python/sources.toml` adds has a version range**:
+  Renovate's pep621 manager skips a dependency with none
+  (`unspecified-version`), which then moves only by lock file
+  maintenance. Upstream's own unversioned `setuptools` is the one left,
+  and it moves with the build group's
 - **The deps stage** copies uv in by digest and exports the app's set,
   the build group and the vendored group from `uv.lock`, offline. pip
   downloads each by its sha256s: the build group as wheels, into the

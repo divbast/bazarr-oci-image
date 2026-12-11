@@ -37,24 +37,38 @@ drop = []
 
 # build: the build backends the source releases need, which never ship:
 # the dependency group build, installed into the build venv alone, from
-# their wheels.
+# their wheels. Each has a lower bound, the oldest release its source
+# asks for, so Renovate's pep621 manager reads it and moves it in uv.lock:
+# one with no version it skips, and would leave to lock file maintenance.
 build = [
-    # lxml and numpy. Each lxml release names the Cython range its build
-    # needs, which uv does not see; the build holds every source build to
-    # what its pyproject.toml asks for, so a Cython outside it fails there
-    "cython",
-    # numpy, with meson and pyproject-metadata
-    "meson-python",
+    # lxml and numpy. lxml 6.2.1's pyproject.toml asks for Cython>=3.3.2.
+    # Each lxml release names the Cython range its build needs, which uv
+    # does not see; the build holds every source build to what its
+    # pyproject.toml asks for, so a Cython outside it fails there
+    "cython>=3.3.2",
+    # numpy, through meson-python: meson-python 0.22.1 asks for
+    # meson>=1.2.3 on Python 3.12 and newer
+    "meson>=1.2.3",
+    # numpy 2.3.5's pyproject.toml asks for meson-python>=0.15.0
+    "meson-python>=0.15.0",
     # numpy, through meson-python, since Docker Hardened Images have no
-    # ninja
-    "ninja",
-    # numpy, through meson-python; and build/replace_libs.py reads the
-    # vendored releases' versions with it
-    "packaging",
-    # Pillow
-    "pybind11",
-    # lxml, msgpack, Pillow, psycopg2 and webrtcvad-wheels
-    "setuptools",
+    # ninja: meson-python 0.22.1 asks for ninja 1.8.2 or newer at build
+    # time
+    "ninja>=1.8.2",
+    # numpy, through meson-python 0.22.1, which asks for packaging>=23.2;
+    # and build/replace_libs.py reads the vendored releases' versions
+    # with it
+    "packaging>=23.2",
+    # Pillow, whose pyproject.toml names pybind11 with no version: the
+    # release uv.lock held when the bound was written
+    "pybind11>=3.1.0",
+    # numpy, through meson-python 0.22.1, which asks for
+    # pyproject-metadata>=0.9.0
+    "pyproject-metadata>=0.9.0",
+    # lxml, msgpack, Pillow, psycopg2 and webrtcvad-wheels: msgpack
+    # 1.2.4's pyproject.toml asks for setuptools>=78.1.1, the newest of
+    # their bounds (Pillow 13.0.0's >=77, psycopg2 2.9.13's >=70.1)
+    "setuptools>=78.1.1",
 ]
 
 # vendored: the releases that replace the copies Bazarr carries in its
@@ -64,16 +78,19 @@ build = [
 # the venv. replace_libs.py fails the build when upstream's copy is
 # already as new, so the entry goes, and unless every requirement the
 # packages in libs/ make of one is met: uv does not see those, so each is
-# written here.
+# written here. Each lower bound is the version of the copy in Bazarr
+# 1.6.2's libs/, which replace_libs.py requires the release to be newer
+# than; it also has Renovate's pep621 manager read the entry, which it
+# skips with no version.
 vendored = [
-    "certifi",
-    "dnspython",
+    "certifi>2026.6.17",
+    "dnspython>2.8.0",
     # Built from source with MSGPACK_PUREPYTHON=1, pure Python, as
     # upstream's copy is
-    "msgpack",
-    "oauthlib",
-    "soupsieve",
-    # The requests in Bazarr's libs/ asks for urllib3<3,>=1.26. Lift this
-    # when it takes urllib3 3
-    "urllib3<3",
+    "msgpack>1.2.1",
+    "oauthlib>3.3.1",
+    "soupsieve>2.8.4",
+    # The requests in Bazarr's libs/ asks for urllib3<3,>=1.26. Lift the
+    # <3 when it takes urllib3 3
+    "urllib3>2.7.0,<3",
 ]

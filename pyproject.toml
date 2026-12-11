@@ -21,22 +21,24 @@ dependencies = [
 [dependency-groups]
 # The build backends the source releases need, which never ship
 build = [
-    "cython",
-    "meson-python",
-    "ninja",
-    "packaging",
-    "pybind11",
-    "setuptools",
+    "cython>=3.3.2",
+    "meson>=1.2.3",
+    "meson-python>=0.15.0",
+    "ninja>=1.8.2",
+    "packaging>=23.2",
+    "pybind11>=3.1.0",
+    "pyproject-metadata>=0.9.0",
+    "setuptools>=78.1.1",
 ]
 # The releases the build installs over the copies Bazarr carries in its
 # libs/, never into the venv
 vendored = [
-    "certifi",
-    "dnspython",
-    "msgpack",
-    "oauthlib",
-    "soupsieve",
-    "urllib3<3",
+    "certifi>2026.6.17",
+    "dnspython>2.8.0",
+    "msgpack>1.2.1",
+    "oauthlib>3.3.1",
+    "soupsieve>2.8.4",
+    "urllib3>2.7.0,<3",
 ]
 
 [tool.uv]

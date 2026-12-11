@@ -330,7 +330,8 @@ RUN --network=none python3 -m venv /opt/build \
 # wheel alone, so a package with C or Rust code comes as its source
 # release; pip still reads each requirement's marker for this Python and
 # architecture. meson runs ninja as a program, so the build venv's bin/
-# comes first on PATH.
+# comes first on PATH. A package in both app.txt and vendored.lock fails
+# here, loudly, with pip's double-requirement error.
 RUN retry() { \
         for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
         "$@"; \

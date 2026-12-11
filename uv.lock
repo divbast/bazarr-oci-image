@@ -63,10 +63,12 @@ dependencies = [
 [package.dev-dependencies]
 build = [
     { name = "cython" },
+    { name = "meson" },
     { name = "meson-python" },
     { name = "ninja" },
     { name = "packaging" },
     { name = "pybind11" },
+    { name = "pyproject-metadata" },
     { name = "setuptools" },
 ]
 vendored = [
@@ -91,20 +93,22 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 build = [
-    { name = "cython" },
-    { name = "meson-python" },
-    { name = "ninja" },
-    { name = "packaging" },
-    { name = "pybind11" },
-    { name = "setuptools" },
+    { name = "cython", specifier = ">=3.3.2" },
+    { name = "meson", specifier = ">=1.2.3" },
+    { name = "meson-python", specifier = ">=0.15.0" },
+    { name = "ninja", specifier = ">=1.8.2" },
+    { name = "packaging", specifier = ">=23.2" },
+    { name = "pybind11", specifier = ">=3.1.0" },
+    { name = "pyproject-metadata", specifier = ">=0.9.0" },
+    { name = "setuptools", specifier = ">=78.1.1" },
 ]
 vendored = [
-    { name = "certifi" },
-    { name = "dnspython" },
-    { name = "msgpack" },
-    { name = "oauthlib" },
-    { name = "soupsieve" },
-    { name = "urllib3", specifier = "<3" },
+    { name = "certifi", specifier = ">2026.6.17" },
+    { name = "dnspython", specifier = ">2.8.0" },
+    { name = "msgpack", specifier = ">1.2.1" },
+    { name = "oauthlib", specifier = ">3.3.1" },
+    { name = "soupsieve", specifier = ">2.8.4" },
+    { name = "urllib3", specifier = ">2.7.0,<3" },
 ]
 
 [[package]]
