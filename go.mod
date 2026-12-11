@@ -6,6 +6,12 @@ module github.com/divbast/bazarr-oci-image
 go 1.27.4
 
 require (
+	// divbast-pins reads python/sources.toml, which people edit, and must
+	// refuse a key it does not know; the standard library has no TOML
+	// reader. It is the reader divbast/ci's apt lock uses, at the same
+	// version. divbast-pins and the tests import it, never the image's
+	// command.
+	github.com/BurntSushi/toml v1.6.0
 	github.com/divbast/ci v0.0.0-00010101000000-000000000000
 	go.yaml.in/yaml/v4 v4.0.0
 )

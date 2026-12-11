@@ -294,29 +294,53 @@ RUN retry() { \
 FROM fetch AS app
 COPY --from=frontend /src/frontend/build /app/frontend/build
 
-# The Python packages, from requirements.lock: the pure ones from their
-# wheels, and those with C or Rust code built from source here, against
-# DHI's OpenSSL and libraries. Every file is first fetched by the URL and
-# checked against the sha256 files.txt names, with curl and sha256sum, so
-# no package's code runs while the network is on: pip download would run
-# each source release's build backend to read its metadata. The Rust
-# crates of each source release that carries a Cargo.lock are fetched with
-# it, by cargo, which checks each against that Cargo.lock. Each fetch gets
-# three retries, 10s, 30s and 90s apart, so one dropped connection does
-# not cost the daily slot.
+# The Python packages, from uv.lock, which go run ./cmd/divbast-pins
+# resolves from python/sources.toml. uv, copied in by digest, exports
+# three requirements files from it, offline, each with every file's
+# sha256: the app's set, the build group's backends, and the vendored
+# group's releases, as vendored.lock. pip fetches every file and checks
+# it against those sha256s: the build group as wheels alone, which go
+# into a venv of their own that never ships; then the app's set and the
+# vendored releases, each a pure wheel where one exists and else its
+# source release. pip reads each source release's metadata through its
+# build backend, from that venv, while the network is on: the backends
+# are the build group's own, held to their sha256s, and every build
+# after that runs with no network at all. The Rust crates of each source
+# release that carries a Cargo.lock are fetched with it, by cargo, which
+# checks each against that Cargo.lock. Each fetch gets three retries,
+# 10s, 30s and 90s apart, so one dropped connection does not cost the
+# daily slot.
 FROM toolchain AS deps
-COPY python/files.txt python/requirements.lock python/build.lock python/vendored.lock /src/python/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
+    uv export --project /src --frozen --no-emit-project --hashes --no-dev -o /src/app.txt; \
+    uv export --project /src --frozen --no-emit-project --hashes --only-group build -o /src/build.txt; \
+    uv export --project /src --frozen --no-emit-project --hashes --only-group vendored -o /src/vendored.lock
 RUN retry() { \
         for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
         "$@"; \
     }; \
-    shopt -s nullglob; \
     install -d /dl; \
-    sed '/^#/d' /src/python/files.txt | while read -r sha url; do \
-        retry curl -fsSL --proto '=https' --tlsv1.2 -o "/dl/${url##*/}" "${url}"; \
-        echo "${sha}  /dl/${url##*/}" | sha256sum -c --quiet -; \
-    done; \
+    retry python3 -m pip download --no-cache-dir --no-deps --require-hashes --only-binary=:all: -d /dl -r /src/build.txt
+RUN --network=none python3 -m venv /opt/build \
+    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/build.txt
+# --platform any with --implementation py and --abi none admits a pure
+# wheel alone, so a package with C or Rust code comes as its source
+# release; pip still reads each requirement's marker for this Python and
+# architecture. meson runs ninja as a program, so the build venv's bin/
+# comes first on PATH. A package in both app.txt and vendored.lock fails
+# here, loudly, with pip's double-requirement error.
+RUN retry() { \
+        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        "$@"; \
+    }; \
+    export PATH="/opt/build/bin:${PATH}"; \
+    retry /opt/build/bin/pip download --no-cache-dir --no-deps --require-hashes \
+        --no-build-isolation --platform any --implementation py --abi none -d /dl \
+        -r /src/app.txt -r /src/vendored.lock; \
+    shopt -s nullglob; \
     export CARGO_HOME=/cargo; \
     for sdist in /dl/*.tar.gz; do \
         listing=$(tar -tzf "${sdist}"); \
@@ -328,57 +352,50 @@ RUN retry() { \
             rm -rf "/tmp/${top:?}"; \
         fi; \
     done
-# The build backends, from build.lock, into a venv of their own, which
-# never ships, with setuptools beside them, from the file requirements.lock
-# names, since Bazarr's list asks for it and most backends import it.
-RUN --network=none python3 -m venv /opt/build \
-    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/python/build.lock \
-    && /opt/build/bin/pip install --no-index --no-deps /dl/setuptools-*.whl
 # Then, with no network at all, every source release into a wheel.
 # --check-build-dependencies holds each build to what its pyproject.toml
-# asks for, from that venv, whose bin/ comes first on PATH, since meson
-# runs ninja as a program. Every extension is linked bound at load, with a
-# read-only relocation table, and compiled with a stack protector and
-# FORTIFY_SOURCE: setuptools compiles with Python's own flags, which have
-# the stack protector and its -O2, and adds CPPFLAGS to them, and LDFLAGS
-# to Python's link flags. CFLAGS would replace Python's flags, not add to
-# them, so they are set for numpy alone, whose meson reads none of
+# asks for, from the build venv, whose bin/ comes first on PATH, since
+# meson runs ninja as a program. Every extension is linked bound at load,
+# with a read-only relocation table, and compiled with a stack protector
+# and FORTIFY_SOURCE: setuptools compiles with Python's own flags, which
+# have the stack protector and its -O2, and adds CPPFLAGS to them, and
+# LDFLAGS to Python's link flags. CFLAGS would replace Python's flags, not
+# add to them, so they are set for numpy alone, whose meson reads none of
 # Python's, beside meson's own -O3. numpy finds no BLAS library, and uses
 # the LAPACK routines it carries.
 #
 # numpy and Pillow each build on their own. numpy builds from its own
-# entry of requirements.lock, so pip still holds it to its sha256. Pillow
+# entry of the app's set, so pip still holds it to its sha256s. Pillow
 # builds from its source release by its path, since pip gives a
 # requirements file's packages no build options, and the same options for
 # every package would reach meson-python, which refuses an option it does
-# not know; the file is checked against the sha256 requirements.lock names
-# for it first. Each codec the image's libraries give Pillow
-# is required, so a header that goes missing fails its build. Raqm, the
-# text layout library, which DHI does not build, comes from the copy
-# Pillow's source release carries, on DHI's HarfBuzz and FriBiDi. XCB
-# stays off: it only captures an X server's screen, and the image has
-# none.
+# not know; the file's sha256 is checked to be one the app's set names
+# for it first. Each codec the image's libraries give Pillow is required,
+# so a header that goes missing fails its build. Raqm, the text layout
+# library, which DHI does not build, comes from the copy Pillow's source
+# release carries, on DHI's HarfBuzz and FriBiDi. XCB stays off: it only
+# captures an X server's screen, and the image has none.
 RUN --network=none export PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFFLINE=true OPENSSL_NO_VENDOR=1 \
         LDFLAGS="-Wl,-z,relro,-z,now" \
-    && lock() { awk -v RS= -v ORS='\n\n' -v pick="$1" -v want="$2" \
-        'NR == 1 || ($0 ~ "(^|\n)(" pick ")==") == want' /src/python/requirements.lock >"/tmp/$3.lock"; } \
-    && lock 'numpy|pillow' 0 others \
-    && lock numpy 1 numpy \
-    && test "$(grep -c '^numpy==' /tmp/numpy.lock)" = 1 \
-    && ! grep -Eq '^(numpy|pillow)==' /tmp/others.lock \
+    && part() { awk -v pick="$1" -v want="$2" \
+        '/^#/ { next } /^[^ ]/ { name = $1; sub(/[=;].*/, "", name); keep = ((name ~ "^(" pick ")$") == want) } keep' \
+        /src/app.txt >"/tmp/$3.txt"; } \
+    && part 'numpy|pillow' 0 others \
+    && part numpy 1 numpy \
+    && test "$(grep -c '^numpy==' /tmp/numpy.txt)" = 1 \
+    && ! grep -Eq '^(numpy|pillow)==' /tmp/others.txt \
     && wheel() { /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation \
         --check-build-dependencies -w /wheels "$@"; } \
-    && CPPFLAGS="-D_FORTIFY_SOURCE=3" wheel --require-hashes -r /tmp/others.lock \
+    && CPPFLAGS="-D_FORTIFY_SOURCE=3" wheel --require-hashes -r /tmp/others.txt \
     && CFLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=3" CXXFLAGS="-fstack-protector-strong -D_FORTIFY_SOURCE=3" \
-        wheel --require-hashes -r /tmp/numpy.lock \
-    && pillow=$(awk '/^pillow==/ { version = $1; sub(/^pillow==/, "", version) } \
-        version != "" && /--hash=sha256:/ { sub(/.*--hash=sha256:/, ""); print version, $1; exit }' /src/python/requirements.lock) \
-    && read -r version sum <<<"${pillow}" \
-    && echo "${sum}  /dl/pillow-${version}.tar.gz" | sha256sum -c --quiet - \
+        wheel --require-hashes -r /tmp/numpy.txt \
+    && version=$(awk '/^pillow==/ { v = $1; sub(/^pillow==/, "", v); print v; exit }' /src/app.txt) \
+    && sum=$(sha256sum "/dl/pillow-${version}.tar.gz") \
+    && awk '/^[^ ]/ { inside = /^pillow==/ } inside' /src/app.txt | grep -q -- "--hash=sha256:${sum%% *}" \
     && CPPFLAGS="-D_FORTIFY_SOURCE=3" wheel "/dl/pillow-${version}.tar.gz" \
         -C zlib=enable -C jpeg=enable -C jpeg2000=enable -C tiff=enable -C webp=enable -C avif=enable \
         -C freetype=enable -C raqm=enable -C raqm=vendor -C lcms=enable -C xcb=disable \
-    && rm /tmp/others.lock /tmp/numpy.lock
+    && rm /tmp/others.txt /tmp/numpy.txt
 # The releases vendored.lock pins, which replace upstream's own copies in
 # Bazarr's libs/ further down, as wheels of their own: each pure wheel as
 # PyPI serves it, and each source release built here. Every one must be
@@ -387,16 +404,19 @@ RUN --network=none export PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_
 # none, so msgpack runs its own pure-Python fallback, as upstream's copy
 # does.
 RUN --network=none shopt -s nullglob \
-    && if grep -Eq '^[A-Za-z0-9]' /src/python/vendored.lock; then \
+    && if grep -Eq '^[A-Za-z0-9]' /src/vendored.lock; then \
         MSGPACK_PUREPYTHON=1 /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation \
-            --check-build-dependencies --require-hashes -r /src/python/vendored.lock -w /vendored; \
+            --check-build-dependencies --require-hashes -r /src/vendored.lock -w /vendored; \
     fi \
     && for whl in /vendored/*.whl; do \
         if [[ "${whl}" != *-none-any.whl ]]; then echo "ERROR: ${whl} is not pure Python" >&2; exit 1; fi; \
     done
 # The app's venv, at the path it has in the runtime, with no pip of its
 # own: every wheel installed into it by the build venv's pip, then pip's
-# own check that each package's requirements are met there. setuptools is
+# own check that each package's requirements are met there, judged by
+# python/pip_check.py: a missing package passes only if pyproject.toml's
+# override-dependencies drops it, from python/sources.toml's drop, as uv
+# did; any other answer of pip's fails. setuptools is
 # one of them, since Bazarr's start-up imports it, but neither pip nor
 # wheel is. Then every shared object in it must pass check-elf, against
 # the runtime's libraries and the runtimelibs stage's, and must call the
@@ -415,7 +435,7 @@ RUN --network=none shopt -s nullglob \
 COPY --from=runtimelibs /out/usr/lib /runtime/usr/lib
 RUN --network=none python3 -m venv --without-pip /app/venv \
     && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
-    && /opt/build/bin/pip --python /app/venv/bin/python check \
+    && python3 -I /src/pip_check.py /src/pyproject.toml /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
         if [[ -e "${site}/${tool}" ]]; then echo "ERROR: the venv holds ${tool}" >&2; exit 1; fi; \
@@ -474,7 +494,7 @@ RUN --network=none shopt -s nullglob \
         rm -f "${info}/direct_url.json"; \
         sed -i '/\.dist-info\/direct_url\.json,/d' "${info}/RECORD"; \
     done \
-    && /opt/build/bin/python -I /usr/local/lib/replace-libs/replace_libs.py /app/libs /tmp/vendored /src/python/vendored.lock \
+    && /opt/build/bin/python -I /usr/local/lib/replace-libs/replace_libs.py /app/libs /tmp/vendored /src/vendored.lock \
     && check-libs /app \
     && rm -rf /tmp/vendored
 # Bytecode at optimisation level 0, which is how Bazarr's launcher and the

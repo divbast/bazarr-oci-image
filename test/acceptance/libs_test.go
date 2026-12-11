@@ -6,24 +6,59 @@ package acceptance
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/divbast/ci/harness"
 )
 
-// vendoredLock is the lock of the releases that replace upstream's copies
-// in Bazarr's libs/, from this package's directory.
-const vendoredLock = "../../python/vendored.lock"
+// uvLock is the image's uv.lock, from this package's directory: its
+// dependency group vendored holds the releases that replace upstream's
+// copies in Bazarr's libs/, which the build exports as vendored.lock.
+const uvLock = "../../uv.lock"
 
-// replaced are the packages vendored.lock pins, by their normalised names:
-// the six whose copies in Bazarr 1.6.2's libs/ the scan reports advisories
-// against, with a release that fixes them.
+// replaced are the packages the vendored group holds, by their normalised
+// names: the six whose copies in Bazarr 1.6.2's libs/ the scan reports
+// advisories against, with a release that fixes them.
 var replaced = []string{"certifi", "dnspython", "msgpack", "oauthlib", "soupsieve", "urllib3"}
 
-var lockPin = regexp.MustCompile(`(?m)^([a-z0-9][a-z0-9._-]*)==(\S+) \\$`)
+// vendoredPins returns the version uv.lock holds of each package in the
+// project's dependency group vendored, by its name.
+func vendoredPins(t *testing.T) map[string]string {
+	t.Helper()
+	var lock struct {
+		Package []struct {
+			Name    string `toml:"name"`
+			Version string `toml:"version"`
+			Source  struct {
+				Virtual string `toml:"virtual"`
+			} `toml:"source"`
+			Groups map[string][]struct {
+				Name string `toml:"name"`
+			} `toml:"dev-dependencies"`
+		} `toml:"package"`
+	}
+	if _, err := toml.DecodeFile(uvLock, &lock); err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]string{}
+	var group []string
+	for _, p := range lock.Package {
+		versions[p.Name] = p.Version
+		if p.Source.Virtual == "." {
+			for _, d := range p.Groups["vendored"] {
+				group = append(group, d.Name)
+			}
+		}
+	}
+	pins := map[string]string{}
+	for _, name := range group {
+		pins[name] = versions[name]
+	}
+	return pins
+}
 
 // libsCode runs Bazarr's own app/libs.py, so sys.path is as Bazarr sets
 // it, with libs/ in front of the venv, then imports each package Bazarr
@@ -55,26 +90,19 @@ print(json.dumps(out))
 `
 
 // TestVendoredLibsPatched checks, in the image's Python with sys.path as
-// Bazarr sets it, that each of the six packages vendored.lock pins is in
-// libs/ at its pin alone, as importlib.metadata reads it, and is what
-// imports; that the packages Bazarr reaches them through import and work
-// with them, requests' bundle being certifi's, beautifulsoup4's CSS
-// selectors soupsieve's, and requests-oauthlib's OAuth 2 flow oauthlib's;
-// that msgpack is its pure-Python fallback, with no C extension; and
-// that no .dist-info of the six holds the direct_url.json pip writes,
-// naming the wheel's path in the build.
+// Bazarr sets it, that each of the six packages uv.lock's vendored group
+// holds is in libs/ at uv.lock's version alone, as importlib.metadata
+// reads it, and is what imports; that the packages Bazarr reaches them
+// through import and work with them, requests' bundle being certifi's,
+// beautifulsoup4's CSS selectors soupsieve's, and requests-oauthlib's
+// OAuth 2 flow oauthlib's; that msgpack is its pure-Python fallback, with
+// no C extension; and that no .dist-info of the six holds the
+// direct_url.json pip writes, naming the wheel's path in the build.
 func TestVendoredLibsPatched(t *testing.T) {
 	t.Parallel()
-	lock, err := os.ReadFile(vendoredLock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pins := map[string]string{}
-	for _, m := range lockPin.FindAllStringSubmatch(string(lock), -1) {
-		pins[m[1]] = m[2]
-	}
+	pins := vendoredPins(t)
 	checks := harness.NewChecks(t)
-	checks.True("vendored.lock pins the six alone", len(pins) == len(replaced), fmt.Sprint(pins))
+	checks.True("uv.lock's vendored group holds the six alone", len(pins) == len(replaced), fmt.Sprint(pins))
 	e, image := underTest(t)
 	res, err := e.Run(t.Context(), t, &harness.RunSpec{
 		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
@@ -105,8 +133,8 @@ func TestVendoredLibsPatched(t *testing.T) {
 	harness.Equal(checks, "it runs as the image's user", 65532, got.UID)
 	for _, name := range replaced {
 		pin, ok := pins[name]
-		checks.True("vendored.lock pins "+name, ok, pin)
-		harness.Equal(checks, "libs holds "+name+" at vendored.lock's pin alone", pin, strings.Join(got.Dists[name], ", "))
+		checks.True("uv.lock's vendored group holds "+name, ok && pin != "", pin)
+		harness.Equal(checks, "libs holds "+name+" at uv.lock's version alone", pin, strings.Join(got.Dists[name], ", "))
 		harness.Equal(checks, name+"'s metadata is libs'", "/app/libs", got.Files[name])
 		checks.True(name+"'s .dist-info has no direct_url.json, as the release PyPI serves has none", !got.DirectURL[name], "")
 	}

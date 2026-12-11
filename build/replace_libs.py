@@ -158,7 +158,7 @@ def check(libs: Path, staging: Path, pins: dict[str, str]) -> tuple[dict[str, Co
         if not older(old[name].version, pin):
             msg = (
                 f"upstream's libs has {name} {old[name].version}, as new as vendored.lock's {pin} or newer: "
-                "remove its pin"
+                "take it out of python/sources.toml's vendored"
             )
             raise ReplaceError(msg)
         if not same(new[name].version, pin):

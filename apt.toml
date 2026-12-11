@@ -30,11 +30,13 @@ kind = "download"
 nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 
 # The tools every build stage uses, and the headers the compiled Python
-# packages build against. libpq5 and postgresql-client-18 are libpq-dev's,
-# libcurl4t64 curl's, and libssl3t64 libssl-dev's, each at the exact
-# version the other names: the -dev image has an older build of each
-# installed, which apt would otherwise keep and so refuse the -dev
-# package. Renovate moves each pair in one pull request.
+# packages build against. libpq5 and postgresql-client-18 are
+# libpq-dev's, and libssl3t64 libssl-dev's, each at the exact version the
+# other names: the -dev image has an older build of each installed, which
+# apt would otherwise keep and so refuse the -dev package. libcurl4t64 is
+# git's, at the build that works with that libssl3t64: apt would
+# otherwise take its newest, which asks for a newer libssl3t64, and never
+# goes back to an older one. Renovate moves each pair in one pull request.
 [[stage]]
 name = "toolchain"
 image = "dhi.io/python:3.13.18-debian13-dev@sha256:4faac7ac990d828d0903e3045b8b4a76acc8823d8484f6c086ae6e4cb061ed77"
@@ -42,7 +44,6 @@ kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
   "cargo=1.100.1-0",
-  "curl=8.14.1-2+deb13u7+dhi1",
   "g++=4:14.2.0-1+deb13u0+dhi0",
   "gcc=4:14.2.0-1+deb13u0+dhi0",
   "git=1:2.47.3-0+deb13u1+dhi4",
