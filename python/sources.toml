@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# What the image's Python packages are resolved from. go run
+# ./cmd/divbast-pins writes pyproject.toml from this file and the
+# Containerfile's DHI Python, and has uv lock it into uv.lock; just lint
+# fails until both are this file's.
+
+# requirements: Bazarr's own requirements.txt, at the commit the
+# Containerfile builds. Its requirements, normalised, become the
+# project's dependencies; its --only-binary=Pillow is dropped, since the
+# build compiles Pillow from source against DHI's image libraries.
+# Renovate's post-upgrade task for Bazarr runs the command, so the
+# project moves with each release.
+requirements = [
+    "https://raw.githubusercontent.com/morpheus65535/bazarr/${BAZARR_COMMIT}/requirements.txt",
+]
+
+# extra: requirements the image adds to upstream's, each with its reason.
+# psycopg2 stands for upstream's postgres-requirements.txt, which asks for
+# psycopg2-binary>=2.9.5: psycopg2-binary carries its own libpq and
+# OpenSSL, so the image builds psycopg2, the same module, from source
+# against DHI's libpq. test/upstream checks that file still says so.
+extra = [
+    { requirement = "psycopg2>=2.9.5", reason = "PostgreSQL support the image enables" },
+]
+
+# leave_out: packages upstream's requirements name that the image does not
+# install, each with its reason. One upstream no longer names fails the
+# command, so a stale one is caught.
+leave_out = []
+
+# drop: packages another package requires but never imports, each with
+# its reason. pyproject.toml overrides each with a marker no platform
+# meets, so uv never resolves it and the image does not install it.
+drop = []
+
+# build: the build backends the source releases need, which never ship:
+# the dependency group build, installed into the build venv alone, from
+# their wheels.
+build = [
+    # lxml and numpy. Each lxml release names the Cython range its build
+    # needs, which uv does not see; the build holds every source build to
+    # what its pyproject.toml asks for, so a Cython outside it fails there
+    "cython",
+    # numpy, with meson and pyproject-metadata
+    "meson-python",
+    # numpy, through meson-python, since Docker Hardened Images have no
+    # ninja
+    "ninja",
+    # numpy, through meson-python; and build/replace_libs.py reads the
+    # vendored releases' versions with it
+    "packaging",
+    # Pillow
+    "pybind11",
+    # lxml, msgpack, Pillow, psycopg2 and webrtcvad-wheels
+    "setuptools",
+]
+
+# vendored: the releases that replace the copies Bazarr carries in its
+# libs/, where the scan reports advisories against them: the dependency
+# group vendored, which the build exports from uv.lock as vendored.lock
+# and build/replace_libs.py installs over upstream's copies, never into
+# the venv. replace_libs.py fails the build when upstream's copy is
+# already as new, so the entry goes, and unless every requirement the
+# packages in libs/ make of one is met: uv does not see those, so each is
+# written here.
+vendored = [
+    "certifi",
+    "dnspython",
+    # Built from source with MSGPACK_PUREPYTHON=1, pure Python, as
+    # upstream's copy is
+    "msgpack",
+    "oauthlib",
+    "soupsieve",
+    # The requests in Bazarr's libs/ asks for urllib3<3,>=1.26. Lift this
+    # when it takes urllib3 3
+    "urllib3<3",
+]

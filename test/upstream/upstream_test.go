@@ -4,7 +4,7 @@
 // Package upstream checks, at lint time, what the Containerfile assumes of
 // the Bazarr commit it pins: the Node major its frontend builds on, the
 // newest Python its start-up check accepts, and the PostgreSQL driver
-// that python/requirements.in stands in for. Each file is read from
+// that python/sources.toml's extra stands in for. Each file is read from
 // GitHub at the pinned commit, which a commit hash fixes, so a bump of
 // BAZARR_COMMIT changes the Containerfile, and the next lint run reads
 // the new commit's files.
@@ -22,14 +22,16 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/divbast/bazarr-oci-image/internal/pins"
 )
 
 // containerfile is the Containerfile, from this package's directory.
 const containerfile = "../../Containerfile"
 
-// requirementsIn is the list divbast-pins locks, which names psycopg2 for
-// upstream's psycopg2-binary.
-const requirementsIn = "../../python/requirements.in"
+// sourcesTOML is what divbast-pins resolves the image's Python packages
+// from, whose extra names psycopg2 for upstream's psycopg2-binary.
+const sourcesTOML = "../../python/sources.toml"
 
 // fetchWithin bounds one file's download, retries included.
 const fetchWithin = 2 * time.Minute
@@ -156,21 +158,26 @@ func TestPythonWithinBazarrLimit(t *testing.T) {
 	}
 }
 
-// TestPostgresRequirement checks the driver python/requirements.in stands
-// in for is still the one upstream asks for, at the same lower bound.
+// TestPostgresRequirement checks the driver python/sources.toml's extra
+// stands in for is still the one upstream asks for, at the same lower
+// bound.
 func TestPostgresRequirement(t *testing.T) {
 	t.Parallel()
 
 	got := strings.TrimSpace(upstreamFile(t, "postgres-requirements.txt"))
 	if want := "psycopg2-binary>=2.9.5"; got != want {
-		t.Errorf("postgres-requirements.txt says %q; python/requirements.in translates %q", got, want)
+		t.Errorf("postgres-requirements.txt says %q; python/sources.toml translates %q", got, want)
 	}
-	in, err := os.ReadFile(requirementsIn)
+	data, err := os.ReadFile(sourcesTOML)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(strings.Split(string(in), "\n"), "psycopg2>=2.9.5") {
-		t.Errorf("%s has no line psycopg2>=2.9.5, which stands for upstream's psycopg2-binary>=2.9.5", requirementsIn)
+	src, err := pins.ParseSources(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(src.Extra, func(e pins.Extra) bool { return e.Requirement == "psycopg2>=2.9.5" }) {
+		t.Errorf("%s's extra has no psycopg2>=2.9.5, which stands for upstream's psycopg2-binary>=2.9.5", sourcesTOML)
 	}
 }
 

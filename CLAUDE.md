@@ -152,9 +152,10 @@ Each was measured on the built image, under the contract's confinement:
   with ci's `apt-locked`, from the build context `divbast-ci`. An exact
   `-dev` dependency whose older build the `-dev` image already has
   installed is a root beside it (libpq5 and postgresql-client-18 with
-  libpq-dev, libcurl4t64 with curl, libssl3t64 with libssl-dev), or apt
-  refuses the `-dev` package. `just lint` runs `divbast-apt-lock -check`.
-  libharfbuzz-dev cannot be installed (it needs GObject packages DHI does
+  libpq-dev, libssl3t64 with libssl-dev), or apt refuses the `-dev`
+  package; libcurl4t64 is one for git, at the build that works with that
+  libssl3t64, since apt takes the newest and never goes back. `just lint`
+  runs `divbast-apt-lock -check`. libharfbuzz-dev cannot be installed (it needs GObject packages DHI does
   not build), so the `harfbuzz` stage downloads its `.deb` alone, as
   `nodeps`, and the toolchain takes its headers and link name
 - **Bazarr is fetched by commit**, and the tag `v${BAZARR_VERSION}`,
@@ -215,7 +216,8 @@ Each was measured on the built image, under the contract's confinement:
   `build/check-libs.sh` fails the build on any compiled file in them,
   before and after. certifi, urllib3, dnspython, msgpack (built with
   `MSGPACK_PUREPYTHON=1`), oauthlib and soupsieve are replaced by
-  `build/replace_libs.py` from `python/vendored.lock`, after its own
+  `build/replace_libs.py` from `vendored.lock`, which the build exports
+  from `uv.lock`'s dependency group `vendored`, after its own
   test, `build/test_replace_libs.py`, passes in the build. It removes
   every file of upstream's copy, fails when upstream's copy is already as
   new as the pin, and fails unless every requirement the packages in
@@ -230,7 +232,17 @@ Each was measured on the built image, under the contract's confinement:
   `check-elf`, call `__stack_chk_fail` (numpy's
   `_operand_flag_tests` alone is let off, and the build fails once it is
   gone), and each package must use FORTIFY's checked calls. Pillow must
-  have every codec. The venv holds no pip and passes `pip check`
+  have every codec. The venv holds no pip and passes `pip check`, as
+  `python/pip_check.py` judges it: a missing package passes only when
+  `pyproject.toml`'s `override-dependencies` drops it, from
+  `python/sources.toml`'s `drop`; any other answer of pip's fails
+- **Every module of every package in the venv imports**:
+  `test/acceptance/imports` lists each distribution's top-level modules
+  from its RECORD and imports each in the image, under `-I` and no `-O`,
+  as Bazarr runs. A module that cannot import is never listed away: leave
+  the package out (`leave_out`, for one of upstream's the image cannot
+  use) or drop it (`drop`, for one another requires and nothing imports),
+  each with its reason
 - **The native tools come from divbast/native-tools, by digest.**
   `ghcr.io/divbast/ffmpeg:bazarr`, `ghcr.io/divbast/mediainfo:latest`
   and `ghcr.io/divbast/unrar:latest`, each `tag@sha256:digest`, in every
@@ -278,25 +290,37 @@ Each was measured on the built image, under the contract's confinement:
 
 ## Python dependencies
 
-- **`go run ./cmd/divbast-pins`** writes `python/requirements.lock`,
-  `python/build.lock`, `python/vendored.lock`, `python/files.txt` and
-  `python/renovate-bounds.json` from `python/requirements.in` (one `-r`
-  line naming Bazarr's `requirements.txt` at `${BAZARR_COMMIT}`, and
-  `psycopg2>=2.9.5` for upstream's `psycopg2-binary`, which
-  `TestPostgresRequirement` holds) and `python/pins.txt`. `just lint`
-  runs it with `-check`, which needs the network
-- **`python/pins.txt`** holds one `package==version` a line, under a
-  comment of its kind: `# upstream leaves it unpinned: <its requirement>`,
-  `# builds <packages> from source …`, for the build venv alone, or
-  `# replaces upstream's vendored copy …`, for the six
-- **`python/renovate-bounds.json`** is the preset `renovate.json`
-  extends from `main` by absolute name: for each pin, every specifier
-  asked of it, numpy's `<2.4.0` today. A source build's own requirements
-  and what Bazarr's own copies in `libs/` ask are not in it. urllib3's
-  `<3`, for the requests in `libs/`, is a hand-written rule: lift it as
-  its description says. lxml and Cython are instead one Renovate group,
-  `lxml and Cython`, so one PR moves both: each lxml release names the
-  Cython range its build needs, and `--check-build-dependencies` fails a
+- **The image's Python packages are a uv project**: `pyproject.toml` and
+  `uv.lock` at the root. `go run ./cmd/divbast-pins` writes
+  `pyproject.toml` from `python/sources.toml` and the Containerfile's DHI
+  Python, has uv resolve it into `uv.lock`, and sets `ty.toml`'s
+  `python-version`. It writes every file or none. `just lint` runs it with
+  `-check`, which fetches Bazarr's `requirements.txt` and diffs
+  `pyproject.toml` and `ty.toml`, then runs `uv lock --check --offline`
+- **`python/sources.toml`** holds, each key required:
+  - `requirements`: Bazarr's `requirements.txt` at `${BAZARR_COMMIT}`.
+    Its per-line `--only-binary=Pillow` is dropped: Pillow is built from
+    source;
+  - `extra`: `psycopg2>=2.9.5`, for upstream's `psycopg2-binary` in
+    `postgres-requirements.txt`, which `TestPostgresRequirement` holds;
+  - `leave_out` and `drop`, empty now, each entry with its reason. A
+    `leave_out` upstream no longer names, a `drop` nothing requires any
+    more, and a `drop` the project names itself each fail the command;
+  - `build`: the build backends, the group `build`, with a comment saying
+    what each builds;
+  - `vendored`: the six releases that replace Bazarr's copies in `libs/`,
+    the group `vendored`. What `libs/` asks of one is written as its
+    range, urllib3's `<3` for the requests there: lift it as its comment
+    says
+- **The deps stage** copies uv in by digest and exports the app's set,
+  the build group and the vendored group from `uv.lock`, offline. pip
+  downloads each by its sha256s: the build group as wheels, into the
+  build venv; then the app's set and the vendored releases, pure wheels
+  or source releases, whose metadata pip reads through the build venv's
+  backends with the network on. Everything after runs with no network
+- **lxml and Cython are one Renovate group**, `lxml and Cython`, so one
+  PR moves both: each lxml release names the Cython range its build
+  needs, which uv does not see, and `--check-build-dependencies` fails a
   mismatch, visibly
 
 ## Dependency updates
@@ -308,11 +332,16 @@ input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
 - Bazarr's GitHub releases, stable only (`ignoreUnstable`, a versioning
   that reads `-beta.N` as a pre-release), with the commit, 3-day hold;
 - the three carriers' digests, no hold;
-- each line of `python/pins.txt`, with `go run ./cmd/divbast-pins` as a
-  post-upgrade task, so the locks move in the same PR;
+- Bazarr's releases run `go run ./cmd/divbast-pins` as a post-upgrade
+  task, so `pyproject.toml` and `uv.lock` move in the same PR;
+- each package in `uv.lock`, by Renovate's pep621 manager, within
+  `pyproject.toml`'s ranges (`in-range-only`), and never a range; lock
+  file maintenance on the org preset's schedule; `exclude-newer` holds
+  every resolve to releases 3 days old;
 - the DHI images, the Python runtime and `-dev` in one group, which
-  also runs `go run ./cmd/divbast-pins`, so the locks, a build backend's
-  wheels and `ty.toml`'s `python-version` follow the image's Python, and
+  also runs `go run ./cmd/divbast-pins`, so `pyproject.toml`, `uv.lock`
+  and `ty.toml`'s `python-version` follow the image's Python, with
+  mise.toml's `core:python`, held to 3.13 with the images, and
   the build stages' DHI packages in another, `DHI build packages`, from
   divbast/renovate-config's manager over `apt.toml`; libpq-dev and libpq5
   stay below 19, with TestPostgres's PostgreSQL;
@@ -325,8 +354,8 @@ input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
 
 **A Renovate change is proven by a local-platform lookup**, ci's pinned
 Renovate image, `RENOVATE_PLATFORM=local`, `--dry-run=lookup`, with this
-repository's own bounds preset inlined, since a preset is read from the
-default branch: RED before the change, GREEN after.
+presets from the branch inlined, since a preset is read from the default
+branch: RED before the change, GREEN after.
 
 ## The acceptance suite and its fixtures
 
@@ -381,13 +410,14 @@ default branch: RED before the change, GREEN after.
   `divbast-testcount`. One test:
   `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test -run
   TestDockerStop ./test/acceptance/`
-- `just lint`: every lint gate, `test/upstream`, ruff and ty over
-  `build/`, and `divbast-pins -check`. Needs the network, and Docker
+- `just lint`: every lint gate, `test/upstream`, ruff and ty over the
+  Python helpers, and `divbast-pins -check`. Needs the network, and Docker
   logged in to dhi.io, for `docker build --check`
 - `just fixtures`: the media fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
-- `go run ./cmd/divbast-pins`: the locks from the pins
+- `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
+  `python/sources.toml`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
@@ -397,10 +427,13 @@ default branch: RED before the change, GREEN after.
 - All linter gates are enforced as errors. Any suppression needs a
   justification beside it
 - **Go is modern and idiomatic**, under ci's `go/golangci.yml`, on the
-  standard library and `go.yaml.in/yaml/v4` alone. A check inside a
-  Containerfile stage stays bash, under ShellCheck and shfmt; a Python
-  helper in `build/` is under ruff and ty, with its own unittest run in
-  the build
+  standard library and `go.yaml.in/yaml/v4` alone, but for
+  `github.com/BurntSushi/toml`, with which divbast-pins and the tests read
+  `python/sources.toml` and `uv.lock`. A check inside a Containerfile
+  stage stays bash, under ShellCheck and shfmt; a Python helper is under
+  ruff and ty: `build/replace_libs.py` with its own unittest run in the
+  build, `python/pip_check.py` with `python/pipcheck_test.go`, and the
+  import test's script with its Go tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is

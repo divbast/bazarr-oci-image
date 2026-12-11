@@ -41,10 +41,11 @@ own Debian repository alone.
 - `deps` builds the Python packages Bazarr's requirements name and does
   not carry itself: numpy, lxml, Pillow, webrtcvad-wheels and psycopg2,
   each from source, against the image's own libraries, and setuptools.
-  Each file is fetched first, by the sha256 that `python/files.txt`
-  names, and checked; then, with no network, the packages are built and
-  installed into a venv of their own, with no pip in it, and `pip check`
-  holds each to what it requires. Every compiled extension is built
+  The set is a uv project, `pyproject.toml`, resolved into `uv.lock`.
+  pip fetches each file the lock names and checks it against the lock's
+  sha256; then, with no network, the packages are built and installed
+  into a venv of their own, with no pip in it, and `pip check` holds each
+  to what it requires. Every compiled extension is built
   position-independent, bound at load, with a read-only relocation table,
   a stack protector and FORTIFY_SOURCE, and the build checks each of
   these.
@@ -444,8 +445,9 @@ Bazarr ships its own copies of most of the Python packages it uses, in
 ships them but for six, which it replaces with newer releases that fix
 the advisories the scan reports in Bazarr's copies: certifi, urllib3,
 dnspython, msgpack, oauthlib and soupsieve. Each is the release
-`python/pins.txt` names, held to its sha256 by `python/vendored.lock`,
-and pure Python, as Bazarr's copy is. The build removes every file of
+`uv.lock` holds in its dependency group `vendored`, which
+`python/sources.toml` lists, held to its sha256, and pure Python, as
+Bazarr's copy is. The build removes every file of
 Bazarr's copy first, checks that each package left in `libs/` still gets
 what it requires of the new release, and fails when Bazarr's own copy is
 already as new as the pin, so a replacement that no longer helps goes.
@@ -510,7 +512,7 @@ form: there is no shell to run it as one string.
 
 Every pull request and push to main runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, the Python
-helpers, and the Python locks against their pins), a build for amd64 and
+helpers, and the uv project against Bazarr's requirements), a build for amd64 and
 arm64 once every image the build starts from is verified, the acceptance
 suite under Docker and rootless Podman, and the scan. A daily slot
 publishes main when it has moved since the last image.
@@ -549,26 +551,25 @@ every check passes:
   `ghcr.io/divbast/mediainfo:latest` and `ghcr.io/divbast/unrar:latest`,
   which divbast/native-tools publishes, with no wait, as divbast's own
   images have none;
-- each line of `python/pins.txt`: what Bazarr's requirements leave
-  unpinned, the packages the source builds need, and the six releases
-  that replace Bazarr's own copies;
+- each Python package in `uv.lock`, within the ranges `pyproject.toml`
+  gives it: what Bazarr's requirements name, the packages the source
+  builds need, and the six releases that replace Bazarr's own copies;
 - the Docker Hardened Images, with the Python runtime and its `-dev`
   image in one pull request, and the packages the build stages install,
   all in one pull request.
 
 Outside code waits 3 days after its release before Renovate proposes it.
 
-A pull request that moves Bazarr or a pin runs `go run ./cmd/divbast-pins`
-too, which writes the locks again from Bazarr's requirements at the new
-commit and the pins, so they move together. So that Renovate does not
-propose a pin the build must refuse, the command also writes
-`python/renovate-bounds.json`, a Renovate preset that `renovate.json`
-extends: for each pin, every version range Bazarr's requirements and the
-other locked packages ask of it, such as numpy's `<2.4.0`. Renovate reads
-it from `main`, so a bound lifts once the pull request that moves its
-source merges. What Bazarr's own copies in `libs/` ask, such as
-urllib3's `<3`, is a rule of its own in `renovate.json`. A source
-build's own requirements are not in the preset either: lxml names the
+The Python packages are a uv project. `go run ./cmd/divbast-pins`
+writes `pyproject.toml` from Bazarr's `requirements.txt` at the pinned
+commit and `python/sources.toml`, and has uv resolve it into `uv.lock`.
+A pull request that moves Bazarr or the DHI Python runs it, so the
+project moves with them. Renovate moves a package within the range
+`pyproject.toml` gives it, and never a range, so it proposes no version
+the build must refuse: numpy stays below Bazarr's `<2.4.0`, and urllib3
+below the `<3` that `python/sources.toml` gives it for the requests in
+Bazarr's `libs/`. Each resolve takes only releases at least 3 days old.
+A source build's own requirements are not in the project: lxml names the
 Cython its build needs, so Renovate moves lxml and Cython together, in
 one pull request, and the build fails, visibly, on a pair that does not
 fit.
@@ -615,12 +616,13 @@ gh variable set BAZARR_AUTOMERGE --body disabled
   hadolint and `docker build --check`, REUSE, the workflows, and
   `go run ./cmd/divbast-pins -check`. It needs the network, and a
   running Docker daemon logged in to dhi.io.
-- `go run ./cmd/divbast-pins` writes `python/requirements.lock`,
-  `python/build.lock`, `python/vendored.lock`, `python/files.txt` and
-  `python/renovate-bounds.json` from the pins, after a change to
-  `python/pins. It also sets `ty.toml`'s `python-version` to the Containerfile's
-  Python. Renovate runs it in each pull request that moves a pin of
-  `python/pins.txt` or the DHI Python.txt` or to the Containerfile's pins.
+- `go run ./cmd/divbast-pins` writes `pyproject.toml` and `uv.lock` from
+  `python/sources.toml`, Bazarr's `requirements.txt` at the pinned commit
+  and the Containerfile's DHI Python, and sets `ty.toml`'s
+  `python-version` to that Python. Run it after a change to
+  `python/sources.toml`; Renovate runs it in each pull request that moves
+  Bazarr or the DHI Python. It needs `uv` and Python 3.13, which
+  `mise.toml` pins.
 - `just fixtures` makes the suite's media files again, in
   `test/fixtures/Containerfile`'s build, never on the host.
 - `just archive` and `just scan` write the image as an OCI archive, then
@@ -636,7 +638,9 @@ Bazarr's API; subtitle sync, with each of its two voice detectors;
 subtitles from RAR and 7z archives; a `.strm` file over HTTPS; a
 PostgreSQL database; and the calls Bazarr makes to Sonarr and Radarr,
 against a stand-in that answers them. It also tests the UI's Restart and
-Shutdown, and the engine's stop, as described above.
+Shutdown, and the engine's stop, as described above, and imports every
+module of every package in the venv, so a set of packages that cannot
+import together fails the pull request, not Bazarr.
 
 The recipes that call GitHub, pinact's and zizmor's, read a fine-grained
 personal access token from `GITHUB_TOKEN`: divbast/ci's README says which,
