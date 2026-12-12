@@ -311,7 +311,7 @@ COPY --from=frontend /src/frontend/build /app/frontend/build
 # 10s, 30s and 90s apart, so one dropped connection does not cost the
 # daily slot.
 FROM toolchain AS deps
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
