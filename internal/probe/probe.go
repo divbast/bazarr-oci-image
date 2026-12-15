@@ -136,6 +136,15 @@ func quote(body []byte) string {
 }
 
 // noRedirects reports a redirect as its status instead of following it.
+//
+// It has a transport of its own, which keeps no connection open between
+// requests. Go puts the connection of an answer with no body, such as a
+// redirect, back in its pool of idle connections before it hands that
+// answer over; whoever closes that pool's idle connections then fails a
+// request that was answered. http.DefaultTransport's pool is the whole
+// process's, and httptest.Server.Close closes it. The probe sends one
+// request, once, to loopback: it has no use for a pool.
 var noRedirects = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     &http.Transport{DisableKeepAlives: true},
 }
