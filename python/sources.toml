@@ -35,40 +35,26 @@ leave_out = []
 # meets, so uv never resolves it and the image does not install it.
 drop = []
 
-# build: the build backends the source releases need, which never ship:
-# the dependency group build, installed into the build venv alone, from
-# their wheels. Each has a lower bound, the oldest release its source
-# asks for, so Renovate's pep621 manager reads it and moves it in uv.lock:
-# one with no version it skips, and would leave to lock file maintenance.
+# build: what the build group needs beyond what the source releases ask
+# for. The command reads each source release uv.lock takes, of the app's
+# packages and vendored's, a package with no pure wheel, and writes what
+# its pyproject.toml's [build-system] requires into the dependency group
+# build, installed into the build venv alone, from their wheels, which
+# never ship: each backend's asks met together in one range, as Cython,
+# meson-python and setuptools are. So only what no source release names
+# is here, each with its reason: uv resolves the backends' own
+# requirements, such as meson and pyproject-metadata, from their wheels.
 build = [
-    # lxml and numpy. lxml 6.2.1's pyproject.toml asks for Cython>=3.3.2.
-    # Each lxml release names the Cython range its build needs, which uv
-    # does not see; the build holds every source build to what its
-    # pyproject.toml asks for, so a Cython outside it fails there
-    "cython>=3.3.2",
-    # numpy, through meson-python: meson-python 0.22.1 asks for
-    # meson>=1.2.3 on Python 3.12 and newer
-    "meson>=1.2.3",
-    # numpy 2.3.5's pyproject.toml asks for meson-python>=0.15.0
-    "meson-python>=0.15.0",
     # numpy, through meson-python, since Docker Hardened Images have no
-    # ninja: meson-python 0.22.1 asks for ninja 1.8.2 or newer at build
-    # time
+    # ninja: meson-python runs it as a program, and asks for ninja 1.8.2
+    # or newer at build time, not in its [build-system]
     "ninja>=1.8.2",
-    # numpy, through meson-python 0.22.1, which asks for packaging>=23.2;
-    # and build/replace_libs.py reads the vendored releases' versions
-    # with it
+    # build/replace_libs.py reads the vendored releases' versions with it
     "packaging>=23.2",
     # Pillow, whose pyproject.toml names pybind11 with no version: the
-    # release uv.lock held when the bound was written
+    # release uv.lock held when the bound was written, so Renovate's
+    # pep621 manager reads it, which skips one with no version
     "pybind11>=3.1.0",
-    # numpy, through meson-python 0.22.1, which asks for
-    # pyproject-metadata>=0.9.0
-    "pyproject-metadata>=0.9.0",
-    # lxml, msgpack, Pillow, psycopg2 and webrtcvad-wheels: msgpack
-    # 1.2.4's pyproject.toml asks for setuptools>=78.1.1, the newest of
-    # their bounds (Pillow 13.0.0's >=77, psycopg2 2.9.13's >=70.1)
-    "setuptools>=78.1.1",
 ]
 
 # vendored: the releases that replace the copies Bazarr carries in its

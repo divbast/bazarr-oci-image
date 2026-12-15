@@ -563,16 +563,16 @@ Outside code waits 3 days after its release before Renovate proposes it.
 The Python packages are a uv project. `go run ./cmd/divbast-pins`
 writes `pyproject.toml` from Bazarr's `requirements.txt` at the pinned
 commit and `python/sources.toml`, and has uv resolve it into `uv.lock`.
-A pull request that moves Bazarr or the DHI Python runs it, so the
-project moves with them. Renovate moves a package within the range
+A pull request that moves Bazarr, the DHI Python or `uv.lock` runs it,
+so the project moves with them. Renovate moves a package within the range
 `pyproject.toml` gives it, and never a range, so it proposes no version
 the build must refuse: numpy stays below Bazarr's `<2.4.0`, and urllib3
 below the `<3` that `python/sources.toml` gives it for the requests in
 Bazarr's `libs/`. Each resolve takes only releases at least 3 days old.
-A source build's own requirements are not in the project: lxml names the
-Cython its build needs, so Renovate moves lxml and Cython together, in
-one pull request, and the build fails, visibly, on a pair that does not
-fit.
+A source build's own requirements come from its source release: lxml
+names the Cython its build needs, and the command writes that range
+into the project, so the pull request that moves lxml moves Cython with
+it.
 
 Two images move to a new minor or major by hand:
 

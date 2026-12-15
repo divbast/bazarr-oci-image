@@ -42,7 +42,7 @@ const maxIncludes = 16
 var pinnedByCommit = regexp.MustCompile(`/[0-9a-f]{40}/`)
 
 // Generated is what the files Generate reads must hold, but uv.lock,
-// which Lock writes from Pyproject.
+// which Settle writes from Pyproject.
 type Generated struct {
 	Pyproject []byte
 	// Ty is ty.toml with its python-version the Containerfile's Python,
@@ -52,6 +52,31 @@ type Generated struct {
 	// pyproject.toml without their overrides, which CheckDrops resolves.
 	Drop      []string
 	Undropped []byte
+	// Build is the dependency group build Pyproject holds.
+	Build []string
+	// project is pyproject.toml's, but for its build group; python the
+	// Containerfile's Python, as major.minor.patch; and hand sources.toml's
+	// build, normalised.
+	project Project
+	python  string
+	hand    []string
+}
+
+// Render sets g's Pyproject and Undropped to hold build as the dependency
+// group build.
+func (g *Generated) Render(build []string) error {
+	p := g.project
+	p.Build = build
+	var err error
+	if g.Undropped, err = Pyproject(&p); err != nil {
+		return err
+	}
+	p.Drop = g.Drop
+	if g.Pyproject, err = Pyproject(&p); err != nil {
+		return err
+	}
+	g.Build = build
+	return nil
 }
 
 // Generate reads the Containerfile, sources.toml and ty.toml in root, and
@@ -120,6 +145,11 @@ func Generate(ctx context.Context, up *Upstream, root *os.Root) (*Generated, err
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range build {
+		if strings.Contains(r, " ; ") {
+			return nil, fmt.Errorf("%s: build: %q has a marker: the build group serves the image's one platform, so write the backend without one", SourcesPath, r)
+		}
+	}
 	vendored, err := group("vendored", src.Vendored)
 	if err != nil {
 		return nil, err
@@ -140,13 +170,16 @@ func Generate(ctx context.Context, up *Upstream, root *os.Root) (*Generated, err
 			g.Drop = append(g.Drop, n)
 		}
 	}
-	p := Project{Python: args.PythonVersion, Dependencies: deps, Build: build, Vendored: vendored}
-	if g.Undropped, err = Pyproject(&p); err != nil {
+	g.project = Project{Python: args.PythonVersion, Dependencies: deps, Vendored: vendored}
+	g.python, g.hand = args.PythonFullVersion, build
+	// sources.toml's build alone, each backend once, until a lock gives
+	// the source releases' own
+	hand, err := NewBackends(up, g).For(ctx, nil, nil)
+	if err != nil {
 		return nil, err
 	}
-	p.Drop = g.Drop
-	if g.Pyproject, err = Pyproject(&p); err != nil {
-		return nil, err
+	if renderErr := g.Render(hand); renderErr != nil {
+		return nil, renderErr
 	}
 	return g, nil
 }
@@ -233,29 +266,88 @@ func (up *Upstream) requirements(ctx context.Context, u string) ([]string, error
 	return out, nil
 }
 
-// Lock resolves pyproject, the contents of pyproject.toml, with uv, in a
-// directory of its own that also holds lock, the uv.lock there is now,
-// nil for none, so that every version it allows stays. It returns the
-// uv.lock uv writes, and writes nothing in the repository, so a set uv
-// cannot resolve leaves every file as it was.
-func Lock(ctx context.Context, up *Upstream, pyproject, lock []byte) ([]byte, error) {
-	dir, err := os.MkdirTemp("", "divbast-pins-")
+// maxLocks bounds how many times Settle has uv lock the project.
+const maxLocks = 4
+
+// Settle has uv lock g's project, starting from lock, the uv.lock there is
+// now, nil for none, and keeping every version it allows, with the build
+// group b gives for lock; then reads the build group the new lock's
+// source releases ask for, and locks again, until the group stays: the
+// lock picks the source releases, they give the group's bounds, and the
+// bounds hold the lock. It sets g's Pyproject to the last, and returns
+// the uv.lock it resolves to.
+func Settle(ctx context.Context, up *Upstream, g *Generated, b *Backends, lock []byte) ([]byte, error) {
+	build, err := b.For(ctx, g.Pyproject, lock)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }() // a temporary copy, nothing to lose
-	if err := os.WriteFile(filepath.Join(dir, PyprojectPath), pyproject, 0o600); err != nil {
-		return nil, err
-	}
-	if lock != nil {
-		if err := os.WriteFile(filepath.Join(dir, LockPath), lock, 0o600); err != nil {
+	for range maxLocks {
+		if renderErr := g.Render(build); renderErr != nil {
+			return nil, renderErr
+		}
+		if lock, err = Lock(ctx, up, g.Pyproject, lock); err != nil {
 			return nil, err
 		}
+		next, forErr := b.For(ctx, g.Pyproject, lock)
+		if forErr != nil {
+			return nil, forErr
+		}
+		if slices.Equal(next, build) {
+			return lock, nil
+		}
+		build = next
 	}
-	if err := up.UV.Lock(ctx, dir); err != nil {
-		return nil, err
+	return nil, fmt.Errorf("the build group did not settle after %d locks: each lock moved a source release whose [build-system] then asked for other backends, last %s", maxLocks, strings.Join(build, ", "))
+}
+
+// inProject writes pyproject and lock, nil for none, into a directory of
+// its own, runs f there, and removes it, so uv writes nothing in the
+// repository.
+func inProject(pyproject, lock []byte, f func(dir string) error) error {
+	dir, err := os.MkdirTemp("", "divbast-pins-")
+	if err != nil {
+		return err
 	}
-	return os.ReadFile(filepath.Join(dir, LockPath)) //nolint:gosec // G304: the file uv just wrote in this function's own directory
+	defer func() { _ = os.RemoveAll(dir) }() // a temporary copy, nothing to lose
+	if writeErr := os.WriteFile(filepath.Join(dir, PyprojectPath), pyproject, 0o600); writeErr != nil {
+		return writeErr
+	}
+	if lock != nil {
+		if writeErr := os.WriteFile(filepath.Join(dir, LockPath), lock, 0o600); writeErr != nil {
+			return writeErr
+		}
+	}
+	return f(dir)
+}
+
+// Lock resolves pyproject, the contents of pyproject.toml, with uv,
+// starting from lock, the uv.lock there is now, nil for none, so that
+// every version it allows stays. It returns the uv.lock uv writes, and
+// writes nothing in the repository, so a set uv cannot resolve leaves
+// every file as it was.
+func Lock(ctx context.Context, up *Upstream, pyproject, lock []byte) ([]byte, error) {
+	var out []byte
+	err := inProject(pyproject, lock, func(dir string) error {
+		if err := up.UV.Lock(ctx, dir); err != nil {
+			return err
+		}
+		var err error
+		out, err = os.ReadFile(filepath.Join(dir, LockPath)) //nolint:gosec // G304: the file uv just wrote in this function's own directory
+		return err
+	})
+	return out, err
+}
+
+// Export runs uv export on pyproject and lock, with args, from the lock
+// alone.
+func Export(ctx context.Context, up *Upstream, pyproject, lock []byte, args ...string) ([]byte, error) {
+	var out []byte
+	err := inProject(pyproject, lock, func(dir string) error {
+		var err error
+		out, err = up.UV.Export(ctx, dir, args...)
+		return err
+	})
+	return out, err
 }
 
 // CheckDrops fails if any of g's drops is no longer needed: it has uv

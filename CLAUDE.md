@@ -295,8 +295,15 @@ Each was measured on the built image, under the contract's confinement:
   `uv.lock` at the root. `go run ./cmd/divbast-pins` writes
   `pyproject.toml` from `python/sources.toml` and the Containerfile's DHI
   Python, has uv resolve it into `uv.lock`, and sets `ty.toml`'s
-  `python-version`. It writes every file or none. `just lint` runs it with
-  `-check`, which fetches Bazarr's `requirements.txt` and diffs
+  `python-version`. The group `build` is what each source release
+  `uv.lock` takes, of the app's set and `vendored`'s (a package with no
+  pure wheel), asks for in its `[build-system]` requires, read from the
+  release, checked by its sha256 and never run, markers judged for the
+  image's Linux CPython, each backend's asks and `build`'s met together
+  in one range, and asks no release meets together an error naming both;
+  it locks again until that group stays. It writes every file or none.
+  `just lint` runs it with `-check`, which fetches Bazarr's
+  `requirements.txt` and the committed lock's source releases and diffs
   `pyproject.toml` and `ty.toml`, then runs `uv lock --check --offline`
 - **`python/sources.toml`** holds, each key required:
   - `requirements`: Bazarr's `requirements.txt` at `${BAZARR_COMMIT}`.
@@ -307,9 +314,12 @@ Each was measured on the built image, under the contract's confinement:
   - `leave_out` and `drop`, empty now, each entry with its reason. A
     `leave_out` upstream no longer names, a `drop` nothing requires any
     more, and a `drop` the project names itself each fail the command;
-  - `build`: the build backends, the group `build`, with a comment saying
-    what each builds. Each has a lower bound, the oldest release a source
-    release asks for, with that source in its comment;
+  - `build`: what the group `build` needs that no source release's
+    `[build-system]` names, each with a comment saying why: ninja, which
+    meson-python runs as a program; packaging, for `replace_libs.py`;
+    and pybind11's lower bound, for Renovate's pep621 manager, since
+    Pillow names it with no version. Cython, meson-python and
+    setuptools, and their bounds, come from the source releases;
   - `vendored`: the six releases that replace Bazarr's copies in `libs/`,
     the group `vendored`. Each lower bound is the version of the copy in
     `libs/`, which `replace_libs.py` requires the release to be newer
@@ -326,10 +336,11 @@ Each was measured on the built image, under the contract's confinement:
   build venv; then the app's set and the vendored releases, pure wheels
   or source releases, whose metadata pip reads through the build venv's
   backends with the network on. Everything after runs with no network
-- **lxml and Cython are one Renovate group**, `lxml and Cython`, so one
-  PR moves both: each lxml release names the Cython range its build
-  needs, which uv does not see, and `--check-build-dependencies` fails a
-  mismatch, visibly
+- **lxml's Cython follows lxml**: each lxml release names the Cython
+  range its build needs, and `--check-build-dependencies` fails a
+  mismatch; divbast-pins writes that range into the group `build`, and
+  every pep621 PR and lock file maintenance runs it, so the PR that
+  moves lxml moves Cython too
 
 ## Dependency updates
 
@@ -345,7 +356,9 @@ input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
 - each package in `uv.lock`, by Renovate's pep621 manager, within
   `pyproject.toml`'s ranges (`in-range-only`), and never a range; lock
   file maintenance on the org preset's schedule; `exclude-newer` holds
-  every resolve to releases 3 days old;
+  every resolve to releases 3 days old; each runs
+  `go run ./cmd/divbast-pins` as a post-upgrade task, so the build group
+  follows the source releases the lock moves to;
 - the DHI images, the Python runtime and `-dev` in one group, which
   also runs `go run ./cmd/divbast-pins`, so `pyproject.toml`, `uv.lock`
   and `ty.toml`'s `python-version` follow the image's Python, with
