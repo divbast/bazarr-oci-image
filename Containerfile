@@ -434,7 +434,7 @@ RUN --network=none shopt -s nullglob \
 # not when a picture is first opened.
 COPY --from=runtimelibs /out/usr/lib /runtime/usr/lib
 RUN --network=none python3 -m venv --without-pip /app/venv \
-    && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
+    && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps --no-compile /wheels/*.whl \
     && python3 -I /src/pip_check.py /src/pyproject.toml /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
@@ -501,11 +501,15 @@ RUN --network=none shopt -s nullglob \
 # process it starts run (plain python3, no -O), compiled now since the root
 # is read-only at run time. A hash-based .pyc that is never checked against
 # its source needs no timestamp, so the same sources give the same files.
+# pip installs with --no-compile and compileall forces (-f): compileall
+# leaves a file it finds current whatever mode it is asked for, so a
+# timestamp .pyc pip or a build step wrote would stay, and goes stale once
+# the export rewrites every mtime.
 # Then /app is made root's, directories 0755 and files 0644, but for the
 # venv's commands and the compiled libraries. Last, the venv's interpreter,
 # as it names itself once it runs as the venv's, for the probe stage to
 # build into divbast-bazarr, which runs Bazarr's launcher with it.
-RUN --network=none python3 -m compileall -q -j0 --invalidation-mode unchecked-hash /app/venv/lib /app \
+RUN --network=none python3 -m compileall -q -f -j0 --invalidation-mode unchecked-hash /app/venv/lib /app \
     && chown -R 0:0 /app \
     && find /app -type d -exec chmod 0755 {} + \
     && find /app -type f ! -path '/app/venv/bin/*' ! -name '*.so' ! -name '*.so.*' -exec chmod 0644 {} + \
