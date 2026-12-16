@@ -345,8 +345,10 @@ Each was measured on the built image, under the contract's confinement:
 ## Dependency updates
 
 Renovate, through divbast/ci's `renovate.yml`, opens a PR for each new
-input and merges it once every check passes, while `BAZARR_AUTOMERGE` is
-`enabled`:
+input and adds it to main's merge queue once every check passes, while
+`BAZARR_AUTOMERGE` is `enabled`. The queue tests it on top of main and
+merges it with a squash; Renovate rebases it only when it conflicts with
+main, and a PR that fails in the queue is marked red until its next commit:
 
 - Bazarr's GitHub releases, stable only (`ignoreUnstable`, a versioning
   that reads `-beta.N` as a pre-release), with the commit, 3-day hold;
