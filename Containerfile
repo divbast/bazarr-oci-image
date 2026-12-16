@@ -9,8 +9,8 @@
 # what the tag names: the fetch stage checks out the commit, checks the
 # tag still names it, and go run ./cmd/divbast-pins reads it too, to lock
 # the Python packages Bazarr's requirements.txt asks for.
-ARG BAZARR_VERSION=1.6.2
-ARG BAZARR_COMMIT=8c68f16a1e12f8e7985baeb73fb4199b5149108a
+ARG BAZARR_VERSION=1.6.3
+ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
 # The runtime: Docker Hardened Images' Python on Debian 13, with no shell,
 # no package manager, its nonroot user 65532, and pip, setuptools and wheel,
 # which DHI ships in it and nothing here runs. The app runs on its Python,
