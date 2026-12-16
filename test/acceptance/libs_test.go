@@ -20,9 +20,9 @@ import (
 const uvLock = "../../uv.lock"
 
 // replaced are the packages the vendored group holds, by their normalised
-// names: the six whose copies in Bazarr 1.6.2's libs/ the scan reports
+// names: the five whose copies in Bazarr 1.6.3's libs/ the scan reports
 // advisories against, with a release that fixes them.
-var replaced = []string{"certifi", "dnspython", "msgpack", "oauthlib", "soupsieve", "urllib3"}
+var replaced = []string{"certifi", "dnspython", "msgpack", "oauthlib", "soupsieve"}
 
 // vendoredPins returns the version uv.lock holds of each package in the
 // project's dependency group vendored, by its name.
@@ -62,8 +62,8 @@ func vendoredPins(t *testing.T) map[string]string {
 
 // libsCode runs Bazarr's own app/libs.py, so sys.path is as Bazarr sets
 // it, with libs/ in front of the venv, then imports each package Bazarr
-// reaches the six through, and prints, as JSON, what importlib.metadata
-// reads in libs/ of each of the six, where each was imported from, and
+// reaches the five through, and prints, as JSON, what importlib.metadata
+// reads in libs/ of each of the five, where each was imported from, and
 // what each use below gave.
 const libsCode = `import importlib.metadata as md, importlib.util, json, os, runpy, sys
 runpy.run_path("/app/bazarr/app/libs.py")
@@ -90,19 +90,19 @@ print(json.dumps(out))
 `
 
 // TestVendoredLibsPatched checks, in the image's Python with sys.path as
-// Bazarr sets it, that each of the six packages uv.lock's vendored group
+// Bazarr sets it, that each of the five packages uv.lock's vendored group
 // holds is in libs/ at uv.lock's version alone, as importlib.metadata
 // reads it, and is what imports; that the packages Bazarr reaches them
 // through import and work with them, requests' bundle being certifi's,
 // beautifulsoup4's CSS selectors soupsieve's, and requests-oauthlib's
 // OAuth 2 flow oauthlib's; that msgpack is its pure-Python fallback, with
-// no C extension; and that no .dist-info of the six holds the
+// no C extension; and that no .dist-info of the five holds the
 // direct_url.json pip writes, naming the wheel's path in the build.
 func TestVendoredLibsPatched(t *testing.T) {
 	t.Parallel()
 	pins := vendoredPins(t)
 	checks := harness.NewChecks(t)
-	checks.True("uv.lock's vendored group holds the six alone", len(pins) == len(replaced), fmt.Sprint(pins))
+	checks.True("uv.lock's vendored group holds the five alone", len(pins) == len(replaced), fmt.Sprint(pins))
 	e, image := underTest(t)
 	res, err := e.Run(t.Context(), t, &harness.RunSpec{
 		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),

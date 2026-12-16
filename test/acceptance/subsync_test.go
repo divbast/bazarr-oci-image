@@ -39,13 +39,45 @@ var syncedSrt = beside("en", "srt")
 // that used webrtcvad has mapped.
 var webrtcvadModule = regexp.MustCompile(`/_webrtcvad\.[^/]*\.so$`)
 
-// copyCode is Python that copies the file sys.argv[1] to sys.argv[2].
+// copyCode is Python that copies the file sys.argv[1] to each of the paths
+// after it.
 const copyCode = `import shutil, sys
-shutil.copyfile(sys.argv[1], sys.argv[2])
+for p in sys.argv[2:]:
+    shutil.copyfile(sys.argv[1], p)
 `
 
-// startSync copies offset.srt to path, beside the episode's video, then
-// asks Bazarr to sync it, as the UI's Sync does, to the episode's first
+// indexSubtitles copies offset.srt to each of paths, then has Bazarr index
+// them, as it does after a library scan, and waits until its API lists them
+// all for the episode: since 1.6.3 the subtitles API refuses a file Bazarr
+// has not indexed.
+func (l *library) indexSubtitles(paths []string) {
+	l.tb.Helper()
+	if _, err := inPython(l.tb.Context(), l.bazarr, "", copyCode, append([]string{offsetSrt}, paths...)...); err != nil {
+		l.tb.Fatal(err)
+	}
+	listed := func(ctx context.Context) error {
+		subs, _, err := l.episodeSubtitles(ctx)
+		if err != nil {
+			return harness.NotYet(err)
+		}
+		for _, p := range paths {
+			if !slices.ContainsFunc(subs, func(s subtitle) bool { return s.Path != nil && *s.Path == p }) {
+				return harness.NotYet(errors.New(p + " is not listed yet"))
+			}
+		}
+		return nil
+	}
+	if listed(l.tb.Context()) == nil {
+		return
+	}
+	l.mustAPI(http.MethodPost, "/api/system/tasks", url.Values{"taskid": {"series_full_scan_subtitles"}}, http.StatusNoContent, nil)
+	if err := harness.Poll(l.tb.Context(), syncWithin, healthEvery, listed); err != nil {
+		l.tb.Fatalf("Bazarr never listed %v for the episode: %v", paths, err)
+	}
+}
+
+// startSync copies offset.srt to path, beside the episode's video, has
+// Bazarr index it, then asks Bazarr to sync it, as the UI's Sync does, to the episode's first
 // audio track, a:0, with a largest offset of 10 s. An audio track is
 // Bazarr's reference for an audio sync: a video reference would sync to
 // the video's own embedded subtitles first. And Bazarr's default largest
@@ -53,9 +85,7 @@ shutil.copyfile(sys.argv[1], sys.argv[2])
 // search wraps around it and lands 22 s off.
 func startSync(l *library, path string) {
 	l.tb.Helper()
-	if _, err := inPython(l.tb.Context(), l.bazarr, "", copyCode, offsetSrt, path); err != nil {
-		l.tb.Fatal(err)
-	}
+	l.indexSubtitles([]string{path})
 	l.mustAPI(http.MethodPatch, "/api/subtitles", syncForm(path), http.StatusNoContent, nil)
 }
 
@@ -67,23 +97,22 @@ func syncForm(path string) url.Values {
 	}
 }
 
-// queueSyncsCode is Python that copies the file "source" names to each of
-// "paths", then asks Bazarr's subtitles API on loopback, with "key", to
-// sync each, one request after another with "form", and its path, as
-// startSync does: the request comes as JSON on stdin, so the key is in
-// no command line. It exits 1 on any answer but 204.
-const queueSyncsCode = `import json, shutil, sys, urllib.parse, urllib.request
+// queueSyncsCode is Python that asks Bazarr's subtitles API on loopback,
+// with "key", to sync a file once for each of "offsets", one request after
+// another with "form" and that largest offset, as startSync does: the
+// request comes as JSON on stdin, so the key is in no command line. The
+// offsets differ so that Bazarr, which queues no job twice, queues each.
+// It exits 1 on any answer but 204.
+const queueSyncsCode = `import json, sys, urllib.parse, urllib.request
 req = json.load(sys.stdin)
-for p in req["paths"]:
-    shutil.copyfile(req["source"], p)
-for p in req["paths"]:
-    form = dict(req["form"], path=[p])
+for p in req["offsets"]:
+    form = dict(req["form"], max_offset_seconds=[p])
     r = urllib.request.Request("http://127.0.0.1:8080/api/subtitles", method="PATCH",
         data=urllib.parse.urlencode(form, doseq=True).encode(),
         headers={"X-API-KEY": req["key"], "Content-Type": "application/x-www-form-urlencoded"})
     with urllib.request.urlopen(r, timeout=10) as resp:
         if resp.status != 204:
-            sys.exit(f"syncing {p}: {resp.status}")
+            sys.exit(f"syncing with {p}: {resp.status}")
 `
 
 // job is one of Bazarr's queued jobs, as its jobs API lists it.
@@ -325,16 +354,18 @@ const syncsQueued = 30
 const stopsDuringSync = 30
 
 // queueSyncs queues syncsQueued syncs at once, as a mass sync queues them,
-// each of a copy of offset.srt, and waits until Bazarr's jobs API lists
-// one of them running and more waiting. It returns how many it listed in
-// each state.
+// each of offset.srt, indexed by Bazarr, with a largest offset of its own,
+// and waits until Bazarr's jobs API lists one of them running and more
+// waiting. Bazarr runs one sync at a time. It returns how many it listed
+// in each state.
 func (l *library) queueSyncs() string {
 	l.tb.Helper()
-	paths := make([]string, 0, syncsQueued)
+	l.indexSubtitles([]string{syncedSrt})
+	offsets := make([]string, 0, syncsQueued)
 	for i := range syncsQueued {
-		paths = append(paths, fmt.Sprintf("%s/offset-%02d.en.srt", showDir, i))
+		offsets = append(offsets, fmt.Sprintf("10.%02d", i))
 	}
-	req, err := json.Marshal(map[string]any{"key": l.key, "source": offsetSrt, "paths": paths, "form": syncForm("")})
+	req, err := json.Marshal(map[string]any{"key": l.key, "offsets": offsets, "form": syncForm(syncedSrt)})
 	if err != nil {
 		l.tb.Fatal(err)
 	}
@@ -349,7 +380,7 @@ func (l *library) queueSyncs() string {
 		}
 		count := map[string]int{}
 		for _, j := range jobs {
-			if strings.Contains(j.Name, showDir+"/offset-") {
+			if strings.Contains(j.Name, syncedSrt) {
 				count[j.Status]++
 			}
 		}

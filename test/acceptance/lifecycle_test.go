@@ -485,7 +485,7 @@ func TestKnowitVersionPatched(t *testing.T) {
 		checks.True(fmt.Sprintf("knowit's mediainfo.py holds hunk %d as the patch leaves it", i+1), strings.Contains(got.knowit, h), h)
 	}
 	checks.True("knowit no longer asks for the version with no handle",
-		!strings.Contains(got.knowit, `lib.MediaInfo_Option(None, "Info_Version", "")`), "")
+		!strings.Contains(got.knowit, `lib.MediaInfo_Option(None, 'Info_Version', '')`), "")
 }
 
 // TestConfigHostnamePatched checks that bazarr/app/config.py in the image
