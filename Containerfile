@@ -196,6 +196,9 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
+# Upstream's git tree carries a few macOS (Mach-O) libraries in libs by
+# mistake, which Linux never loads: they are deleted just below, before
+# check-libs, which still fails on any other compiled file.
 # Four changes, each a patch in build/patches that says why: three to
 # Bazarr's own code, and one to a bundled library's code. main-wait.patch:
 # bazarr/main.py waits, 5 s at most, for the request thread that shuts
@@ -231,35 +234,35 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/main-wait.patch does not fit Bazarr ${BAZARR_VERSION}: bazarr/main.py must end with webserver.start(), and libs/waitress/task.py must name its threads waitress-N. Check whether upstream still needs the wait, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF 'job_thread = Thread(target=self._run_job)' bazarr/app/jobs_queue.py \
-        && grep -qF 'with self._queue_lock:' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.jobs_pending_queue = deque()' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.jobs_running_queue = deque()' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.aps_scheduler = BackgroundScheduler(' bazarr/app/scheduler.py \
-        && grep -qF 'def get_running_tasks(self):' bazarr/app/scheduler.py \
+    && if ! { grep -qF 'Thread(target=self._run_job' bazarr/app/jobs_queue.py \
+        && grep -qF 'self._queue_lock' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_pending_queue' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_running_queue' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.aps_scheduler' bazarr/app/scheduler.py \
+        && grep -qF 'def get_running_tasks' bazarr/app/scheduler.py \
         && git apply --check /tmp/patches/stop-jobs.patch; }; then \
-        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue and jobs_running_queue deques, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must still have the job queue's _run_job thread target, _queue_lock, jobs_pending_queue and jobs_running_queue, and app/scheduler.py its aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF 'lib, handle, lib_version_str, lib_version = MediaInfo._get_library(candidate)' libs/knowit/providers/mediainfo.py \
-        && grep -qF 'version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, "Info_Version", ""))' libs/knowit/providers/mediainfo.py \
-        && grep -qF 'handle = lib.MediaInfo_New()' libs/pymediainfo/__init__.py \
-        && git apply --check /tmp/patches/knowit-version.patch; }; then \
-        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must take the handle from MediaInfo._get_library and ask for the version with MediaInfo_Option(None, ...), and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
+    && if ! git apply --check /tmp/patches/knowit-version.patch; then \
+        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must still ask for the version with MediaInfo_Option(None, ...) after taking a handle from MediaInfo._get_library. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF "    Validator('general.hostname', must_exist=True, default=platform.node(), is_type_of=str)," bazarr/app/config.py \
-        && grep -qF '            stop_bazarr(EXIT_VALIDATION_ERROR)' bazarr/app/config.py \
-        && grep -qF "str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password']" bazarr/app/config.py \
-        && grep -qF '        settings.validators.validate()' bazarr/app/config.py \
+    && if ! { grep -qF "Validator('general.hostname', must_exist=True, default=platform.node()" bazarr/app/config.py \
         && git apply --check /tmp/patches/config-hostname.patch; }; then \
-        echo "ERROR: build/patches/config-hostname.patch does not fit Bazarr ${BAZARR_VERSION}: app/config.py must default general.hostname to platform.node() with is_type_of=str, end its validation loop on stop_bazarr(EXIT_VALIDATION_ERROR), validate a save with settings.validators.validate() before it writes, and list str_keys as upstream did. Check whether upstream still lets Dynaconf turn the hostname into a number, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/config-hostname.patch does not fit Bazarr ${BAZARR_VERSION}: app/config.py must still default general.hostname to platform.node(), and the patch's context must be as upstream has it. Check whether upstream still lets Dynaconf turn the hostname into a number, then update or remove the patch" >&2; \
         exit 1; \
     fi \
     && git apply /tmp/patches/main-wait.patch \
     && git apply /tmp/patches/stop-jobs.patch \
     && git apply /tmp/patches/knowit-version.patch \
     && git apply /tmp/patches/config-hostname.patch \
+    && find libs custom_libs -type f \( -name '*.so' -o -name '*.dylib' \) -print0 \
+        | while IFS= read -r -d '' f; do \
+            case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in \
+            feedface | feedfacf | cefaedfe | cffaedfe | cafebabe) rm -- "$f" ;; \
+            esac; \
+        done \
     && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \

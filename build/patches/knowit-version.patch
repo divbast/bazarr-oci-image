@@ -21,24 +21,24 @@ deletes that handle, which knowit otherwise leaves open. The version it
 reads is the same.
 
 diff --git a/libs/knowit/providers/mediainfo.py b/libs/knowit/providers/mediainfo.py
-index 2a06abc..b280887 100644
+index 6894a700..9c5e08d4 100644
 --- a/libs/knowit/providers/mediainfo.py
 +++ b/libs/knowit/providers/mediainfo.py
-@@ -194,7 +194,16 @@ class MediaInfoCTypesExecutor(MediaInfoExecutor):
+@@ -222,7 +222,16 @@ class MediaInfoCTypesExecutor(MediaInfoExecutor):
                  lib, handle, lib_version_str, lib_version = MediaInfo._get_library(candidate)
                  lib.MediaInfo_Option.argtypes = [c_void_p, c_wchar_p, c_wchar_p]
                  lib.MediaInfo_Option.restype = c_wchar_p
--                version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, "Info_Version", ""))
+-                version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, 'Info_Version', ''))
 +                # divbast: ask through the handle _get_library opened, which
 +                # gives this caller a buffer of its own, then free it. With
 +                # None, MediaInfoLib answers every caller in one buffer it
 +                # shares, outside its lock, so two threads asking at once
 +                # can read each other's half-written answer.
 +                try:
-+                    version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(handle, "Info_Version", ""))
++                    version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(handle, 'Info_Version', ''))
 +                finally:
 +                    lib.MediaInfo_Close(handle)
 +                    lib.MediaInfo_Delete(handle)
  
-                 logger.debug('MediaInfo library detected: %s (v%s)', candidate, '.'.join(map(str, version)))
+                 logger.debug('MediaInfo library detected: %s (v%s)', candidate, '.'.join(map(str, version or ())))
                  return MediaInfoCTypesExecutor(candidate, version)

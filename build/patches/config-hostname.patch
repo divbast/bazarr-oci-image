@@ -37,10 +37,10 @@ it can to int, so a digits-only hostname saved from the UI would become
 a number, and that save would be refused too.
 
 diff --git a/bazarr/app/config.py b/bazarr/app/config.py
-index a366f36..81a6e9e 100644
+index 7c6e05b8..628ae070 100644
 --- a/bazarr/app/config.py
 +++ b/bazarr/app/config.py
-@@ -555,6 +555,30 @@ while failed_validator:
+@@ -592,6 +592,30 @@ while failed_validator:
              stop_bazarr(EXIT_VALIDATION_ERROR)
  
  
@@ -68,22 +68,22 @@ index a366f36..81a6e9e 100644
 +keep_hostname_a_string()
 +
 +
- def write_config():
-     if settings.as_dict() == Dynaconf(
-         settings_file=config_yaml_file,
-@@ -601,7 +625,10 @@ array_keys = ['excluded_tags',
+ # UI password hashing, legacy MD5 hashes are still accepted and upgraded on next successful login
+ PASSWORD_HASH_METHOD = 'pbkdf2:sha256:600000'
+ _LEGACY_MD5_RE = re.compile(r'^[0-9a-f]{32}$')
+@@ -681,8 +705,10 @@ array_keys = ['oidc_allowed_subjects',
  
  empty_values = ['', 'None', 'null', 'undefined', None, []]
  
--str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password']
 +# divbast: hostname too, so that a digits-only hostname saved through the
 +# settings API stays a string rather than being cast to int
-+str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password',
-+            'hostname']
+ str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password',
+-            'oidc_issuer', 'oidc_client_id', 'oidc_client_secret_file', 'oidc_redirect_uri']
++            'oidc_issuer', 'oidc_client_id', 'oidc_client_secret_file', 'oidc_redirect_uri', 'hostname']
+ float_keys = ['quality_min_score', 'quality_max_framerate_deviation']
  
  # Increase Sonarr and Radarr sync interval since we now use SignalR feed to update in real time
- if settings.sonarr.series_sync < 15:
-@@ -949,6 +976,8 @@ def save_settings(settings_items):
+@@ -1081,6 +1107,8 @@ def save_settings(settings_items):
          settings.reload()
          raise
      else:
@@ -91,4 +91,4 @@ index a366f36..81a6e9e 100644
 +        keep_hostname_a_string()
          write_config()
  
-         # Set the configured state based on config.yaml file existence
+         if revoke_form_sessions:

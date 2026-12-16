@@ -193,17 +193,12 @@ Each was measured on the built image, under the contract's confinement:
 
   Before applying, the build checks what each assumes: `bazarr/main.py`
   still ends with `    webserver.start()` and `libs/waitress/task.py`
-  still names its threads `waitress-N`; `app/jobs_queue.py` still runs
-  jobs in `Thread(target=self._run_job)` behind `self._queue_lock`, with
-  `jobs_pending_queue` and `jobs_running_queue` deques, and
-  `app/scheduler.py` still has `aps_scheduler` and `get_running_tasks`;
-  knowit still takes the handle from `MediaInfo._get_library` and asks
-  `MediaInfo_Option(None, …)`, and pymediainfo opens each handle with
-  `MediaInfo_New`; `app/config.py` still defaults the hostname to
-  `platform.node()`, ends its validation loop on
-  `stop_bazarr(EXIT_VALIDATION_ERROR)`, validates a save with
-  `settings.validators.validate()` and lists `str_keys` as upstream did;
-  and `git apply --check` for each. A miss fails the build with a message
+  still names its threads `waitress-N`; `app/jobs_queue.py` still has the
+  `_run_job` thread target, `_queue_lock`, `jobs_pending_queue` and
+  `jobs_running_queue`, and `app/scheduler.py` still has `aps_scheduler`
+  and `get_running_tasks`; `app/config.py` still defaults the hostname to
+  `platform.node()`; and `git apply --check` for each, which alone checks
+  knowit's. A miss fails the build with a message
   naming the patch and what to check: whether upstream still needs it,
   then update or remove it. All four are in the SBOM as Bazarr's
   `pedigree.patches`, in order; `TestShutdownWaitPatched`,
@@ -212,10 +207,11 @@ Each was measured on the built image, under the contract's confinement:
   `TestStopDuringSync`, `TestConcurrentFirstAnalyses` and
   `TestHostnameStaysString` what each fixes. Bazarr is otherwise
   unchanged
-- **`libs/` and `custom_libs/` ship as upstream has them, but six, and
+- **`libs/` and `custom_libs/` ship as upstream has them, but five, and
   knowit's patch above.**
   `build/check-libs.sh` fails the build on any compiled file in them,
-  before and after. certifi, urllib3, dnspython, msgpack (built with
+  before and after, once the build has deleted the stray macOS (Mach-O)
+  libraries upstream's tree carries, which Linux never loads. certifi, dnspython, msgpack (built with
   `MSGPACK_PUREPYTHON=1`), oauthlib and soupsieve are replaced by
   `build/replace_libs.py` from `vendored.lock`, which the build exports
   from `uv.lock`'s dependency group `vendored`, after its own
@@ -320,11 +316,11 @@ Each was measured on the built image, under the contract's confinement:
     and pybind11's lower bound, for Renovate's pep621 manager, since
     Pillow names it with no version. Cython, meson-python and
     setuptools, and their bounds, come from the source releases;
-  - `vendored`: the six releases that replace Bazarr's copies in `libs/`,
+  - `vendored`: the five releases that replace Bazarr's copies in `libs/`,
     the group `vendored`. Each lower bound is the version of the copy in
     `libs/`, which `replace_libs.py` requires the release to be newer
-    than. What `libs/` asks of one is written as its range, urllib3's
-    `<3` for the requests there: lift it as its comment says
+    than. What `libs/` asks of one is written as its range. An entry goes
+    when upstream's copy is as new as the release (urllib3, at 1.6.3)
 - **Every entry `python/sources.toml` adds has a version range**:
   Renovate's pep621 manager skips a dependency with none
   (`unspecified-version`), which then moves only by lock file

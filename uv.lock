@@ -75,7 +75,6 @@ vendored = [
     { name = "msgpack" },
     { name = "oauthlib" },
     { name = "soupsieve" },
-    { name = "urllib3" },
 ]
 
 [package.metadata]
@@ -99,12 +98,11 @@ build = [
     { name = "setuptools", specifier = ">=78.1.1" },
 ]
 vendored = [
-    { name = "certifi", specifier = ">2026.6.17" },
+    { name = "certifi", specifier = ">2026.10.23" },
     { name = "dnspython", specifier = ">2.8.0" },
-    { name = "msgpack", specifier = ">1.2.1" },
-    { name = "oauthlib", specifier = ">3.3.1" },
-    { name = "soupsieve", specifier = ">2.8.4" },
-    { name = "urllib3", specifier = ">2.7.0,<3" },
+    { name = "msgpack", specifier = ">1.2.3" },
+    { name = "oauthlib", specifier = ">4.0.0" },
+    { name = "soupsieve", specifier = ">2.10" },
 ]
 
 [[package]]
@@ -280,15 +278,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/0c/68/ea74670eae744f7da505778c4e555dbd7b59bf4458342f56fded9fac09f0/soupsieve-4.1.4.tar.gz", hash = "sha256:9f12cb9fabef3bbde8eea07539412512960fe2320d67834b3c5be71d9aea522f", size = 189763, upload-time = "2026-12-01T16:02:51.365Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e6/50/3ff53ec2d16bac3a7b21def7c2773a32a5aebe45d01c6adf96b685cb6504/soupsieve-4.1.4-py3-none-any.whl", hash = "sha256:03bbb16915c1e13a4746fdc84a97e5999888aae3208516604d7bfc786aba0aef", size = 62119, upload-time = "2026-12-01T16:02:49.801Z" },
-]
-
-[[package]]
-name = "urllib3"
-version = "2.8.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz", hash = "sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63", size = 458972, upload-time = "2026-09-15T19:29:36.253Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl", hash = "sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3", size = 135717, upload-time = "2026-09-15T19:29:34.577Z" },
 ]
 
 [[package]]
