@@ -277,7 +277,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.23.0-debian13-dev@sha256:c39ce62bfa031e2af95b2d14f8b45ad3dad5f7e18b3f19445fc989fdb35c8cf3 AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:d84925dc42465d8b72583a59c1b80a9b213423085d1bbaa8f67cf1d4cb1b2ada AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
@@ -529,9 +529,9 @@ FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:31aa0854ee55c17e62dfd37471946232adcb32a37690bc3e5ec7fb8b8cf3e4e7 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:b1285f7a109271c42909cb79c487a50db674413dd4936e097690fd7026e95a3b /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:9820513c1a78d83548484c7f20edaa142fbaabd5bd079bc3f1a11e2d93006304 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:8b4e9fb615f3fa30284b5fec0accafbcdf491ecc12eca63f0abc9c9c9f91396f /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:cff36bd09b66081edb6ad57c30bd0b2474a039fc266f4f6ca439bff3cec53fd8 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN install -d /out \
     && python3 - >/out/sbom.cdx.json <<'EOF'
@@ -603,7 +603,7 @@ EOF
 # HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
 # which go.sum holds to its hash. It carries Bazarr's version, and the
 # venv's interpreter as the deps stage found it.
-FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:7ca78e27db499f0b71ebe18d1d6fb76be88ab95033b14b0a986f6d84ee59a611 AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # go.mod's replace names ./.ci, which the build context leaves out: the
@@ -655,13 +655,13 @@ COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr
 # unrar, FFmpeg and MediaInfo from divbast/native-tools, with the licence
 # notices each carrier ships. MediaInfo's library is for Python's ctypes:
 # Bazarr's knowit loads it from /usr/local/mediainfo/lib.
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 --chmod=0755 /unrar /usr/local/bin/unrar
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:31aa0854ee55c17e62dfd37471946232adcb32a37690bc3e5ec7fb8b8cf3e4e7 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:b1285f7a109271c42909cb79c487a50db674413dd4936e097690fd7026e95a3b --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:b1285f7a109271c42909cb79c487a50db674413dd4936e097690fd7026e95a3b /lib/ /usr/local/mediainfo/lib/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /doc/unrar /usr/local/share/doc/unrar
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:31aa0854ee55c17e62dfd37471946232adcb32a37690bc3e5ec7fb8b8cf3e4e7 /doc/ffmpeg /usr/local/share/doc/ffmpeg
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:b1285f7a109271c42909cb79c487a50db674413dd4936e097690fd7026e95a3b /doc/mediainfo /usr/local/share/doc/mediainfo
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:9820513c1a78d83548484c7f20edaa142fbaabd5bd079bc3f1a11e2d93006304 --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:8b4e9fb615f3fa30284b5fec0accafbcdf491ecc12eca63f0abc9c9c9f91396f --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:cff36bd09b66081edb6ad57c30bd0b2474a039fc266f4f6ca439bff3cec53fd8 --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:cff36bd09b66081edb6ad57c30bd0b2474a039fc266f4f6ca439bff3cec53fd8 /lib/ /usr/local/mediainfo/lib/
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:9820513c1a78d83548484c7f20edaa142fbaabd5bd079bc3f1a11e2d93006304 /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:8b4e9fb615f3fa30284b5fec0accafbcdf491ecc12eca63f0abc9c9c9f91396f /doc/ffmpeg /usr/local/share/doc/ffmpeg
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:cff36bd09b66081edb6ad57c30bd0b2474a039fc266f4f6ca439bff3cec53fd8 /doc/mediainfo /usr/local/share/doc/mediainfo
 COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
 # Bazarr's directory, empty and uid 65532's, and not a VOLUME: a new named
 # volume mounted here takes its owner from it, so Bazarr can write to it.
