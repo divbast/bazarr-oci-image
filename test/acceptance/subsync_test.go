@@ -77,10 +77,10 @@ func (l *library) indexSubtitles(paths []string) {
 }
 
 // startSync copies offset.srt to path, beside the episode's video, has
-// Bazarr index it, then asks Bazarr to sync it, as the UI's Sync does, to the episode's first
-// audio track, a:0, with a largest offset of 10 s. An audio track is
-// Bazarr's reference for an audio sync: a video reference would sync to
-// the video's own embedded subtitles first. And Bazarr's default largest
+// Bazarr index it, then asks Bazarr to sync it, as the UI's Sync does, to
+// the episode's first audio track, a:0, with a largest offset of 10 s. An
+// audio track is Bazarr's reference for an audio sync: a video reference
+// would sync to the video's own embedded subtitles first. And Bazarr's default largest
 // offset, 60 s, is longer than the fixture's 21.5 s, so ffsubsync's
 // search wraps around it and lands 22 s off.
 func startSync(l *library, path string) {
@@ -101,8 +101,8 @@ func syncForm(path string) url.Values {
 // with "key", to sync a file once for each of "offsets", one request after
 // another with "form" and that largest offset, as startSync does: the
 // request comes as JSON on stdin, so the key is in no command line. The
-// offsets differ so that Bazarr, which queues no job twice, queues each.
-// It exits 1 on any answer but 204.
+// offsets differ so that the jobs stay distinct, whatever Bazarr's check
+// for a job already queued compares. It exits 1 on any answer but 204.
 const queueSyncsCode = `import json, sys, urllib.parse, urllib.request
 req = json.load(sys.stdin)
 for p in req["offsets"]:

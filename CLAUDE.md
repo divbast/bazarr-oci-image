@@ -197,10 +197,10 @@ Each was measured on the built image, under the contract's confinement:
   `_run_job` thread target, `_queue_lock`, `jobs_pending_queue` and
   `jobs_running_queue`, and `app/scheduler.py` still has `aps_scheduler`
   and `get_running_tasks`; `app/config.py` still defaults the hostname to
-  `platform.node()`; and `git apply --check` for each, which alone checks
-  knowit's. A miss fails the build with a message
-  naming the patch and what to check: whether upstream still needs it,
-  then update or remove it. All four are in the SBOM as Bazarr's
+  `platform.node()`; pymediainfo still opens each handle with
+  `MediaInfo_New`; and `git apply --check` for each. A miss fails the
+  build with a message naming the patch and what to check: whether
+  upstream still needs it, then update or remove it. All four are in the SBOM as Bazarr's
   `pedigree.patches`, in order; `TestShutdownWaitPatched`,
   `TestStopJobsPatched`, `TestKnowitVersionPatched` and
   `TestConfigHostnamePatched` hold that the image runs them, and
@@ -211,8 +211,9 @@ Each was measured on the built image, under the contract's confinement:
   knowit's patch above.**
   `build/check-libs.sh` fails the build on any compiled file in them,
   before and after, once the build has deleted the stray macOS (Mach-O)
-  libraries upstream's tree carries, which Linux never loads. certifi, dnspython, msgpack (built with
-  `MSGPACK_PUREPYTHON=1`), oauthlib and soupsieve are replaced by
+  libraries upstream's tree carries, which Linux never loads. certifi,
+  dnspython, msgpack (built with `MSGPACK_PUREPYTHON=1`), oauthlib and
+  soupsieve are replaced by
   `build/replace_libs.py` from `vendored.lock`, which the build exports
   from `uv.lock`'s dependency group `vendored`, after its own
   test, `build/test_replace_libs.py`, passes in the build. It removes
@@ -278,7 +279,7 @@ Each was measured on the built image, under the contract's confinement:
   description to the new minor in one commit; Renovate then proposes both
   images, in one PR, and `divbast-pins` regenerates the locks for that
   Python. Check the compiled packages' pins support it first
-- **Node stays on the major `frontend/.nvmrc` names**, 24 at v1.6.2. The
+- **Node stays on the major `frontend/.nvmrc` names**, 24 at v1.6.3. The
   rule on `dhi.io/node` holds it with `/^24\./`, and `TestNvmrcMajor`
   reads `.nvmrc` at the pinned commit and fails when the frontend stage's
   major differs. When a Bazarr bump moves `.nvmrc`, that PR goes red on

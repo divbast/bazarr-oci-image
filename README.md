@@ -566,7 +566,8 @@ commit and `python/sources.toml`, and has uv resolve it into `uv.lock`.
 A pull request that moves Bazarr, the DHI Python or `uv.lock` runs it,
 so the project moves with them. Renovate moves a package within the range
 `pyproject.toml` gives it, and never a range, so it proposes no version
-the build must refuse: numpy stays below Bazarr's `<2.4.0`. Each resolve takes only releases at least 3 days old.
+the build must refuse: numpy stays below Bazarr's `<2.4.0`. Each resolve
+takes only releases at least 3 days old.
 A source build's own requirements come from its source release: lxml
 names the Cython its build needs, and the command writes that range
 into the project, so the pull request that moves lxml moves Cython with

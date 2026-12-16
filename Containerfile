@@ -212,20 +212,15 @@ RUN retry() { \
 # config-hostname.patch: app/config.py sets general.hostname back to a
 # string after each validation, the start's and each save's, once
 # Dynaconf's TOML parsing of the defaults is done, and a save keeps it a
-# string. Each is applied only where it fits exactly: for
-# the first, start() still the file's last line and waitress's request
-# threads still named waitress-N; for the second, the job queue still
-# running each job in a thread whose target is its _run_job, behind
-# _queue_lock, with its pending and running jobs in deques, and the
-# scheduler still an aps_scheduler with get_running_tasks; for the third,
-# knowit still taking the handle from pymediainfo's _get_library and
-# asking for the version with no handle, and pymediainfo still giving each
-# caller a handle from MediaInfo_New; for the fourth, the hostname
-# validator still defaulting to platform.node() with is_type_of=str, the
-# validation loop still ending on stop_bazarr(EXIT_VALIDATION_ERROR), a
-# save still validated with settings.validators.validate(), and str_keys
-# still as upstream lists it; and for all four, every line of the
-# patch's context as it was.
+# string. Each is applied only where it fits: for the first, start()
+# still the file's last line and waitress's request threads still named
+# waitress-N; for the second, the job queue and the scheduler still
+# having the names the patch uses (_run_job as a thread's target,
+# _queue_lock, the pending and running queues, aps_scheduler and
+# get_running_tasks); for the third, pymediainfo still opening a handle
+# of its own for each caller with MediaInfo_New; for the fourth, the
+# hostname validator still defaulting to platform.node(); and for all
+# four, every line of the patch's context as it was.
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
@@ -244,8 +239,9 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must still have the job queue's _run_job thread target, _queue_lock, jobs_pending_queue and jobs_running_queue, and app/scheduler.py its aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! git apply --check /tmp/patches/knowit-version.patch; then \
-        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must still ask for the version with MediaInfo_Option(None, ...) after taking a handle from MediaInfo._get_library. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
+    && if ! { grep -qF 'handle = lib.MediaInfo_New()' libs/pymediainfo/__init__.py \
+        && git apply --check /tmp/patches/knowit-version.patch; }; then \
+        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must still ask for the version with MediaInfo_Option(None, ...) after taking a handle from MediaInfo._get_library, and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
         exit 1; \
     fi \
     && if ! { grep -qF "Validator('general.hostname', must_exist=True, default=platform.node()" bazarr/app/config.py \
@@ -260,7 +256,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
     && find libs custom_libs -type f \( -name '*.so' -o -name '*.dylib' \) -print0 \
         | while IFS= read -r -d '' f; do \
             case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in \
-            feedface | feedfacf | cefaedfe | cffaedfe | cafebabe) rm -- "$f" ;; \
+            feedface | feedfacf | cefaedfe | cffaedfe | cafebabe) echo "removing Mach-O file $f"; rm -- "$f" ;; \
             esac; \
         done \
     && install -d /app \
