@@ -512,10 +512,10 @@ form: there is no shell to run it as one string.
 
 Every pull request, and the merge queue, runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, the Python
-helpers, and the uv project against Bazarr's requirements), a build for amd64 and
-arm64 once every image the build starts from is verified, the acceptance
-suite under Docker and rootless Podman, and the scan. A daily slot
-publishes main when it has moved since the last image.
+helpers, and the uv project against Bazarr's requirements), a build for
+amd64 and arm64 once every image the build starts from is verified, the
+acceptance suite under Docker and rootless Podman, and the scan. A daily
+slot publishes main when it has moved since the last image.
 
 ### Publishing
 
@@ -543,8 +543,8 @@ four patches.
 
 ## Dependency updates
 
-Renovate opens a pull request for each new input, and merges it once
-every check passes:
+Renovate opens a pull request for each new input, and adds it to the
+merge queue once every check passes:
 
 - each stable Bazarr release, with its commit, and never a beta;
 - each new digest of the three carriers, `ghcr.io/divbast/ffmpeg:bazarr`,
