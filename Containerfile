@@ -19,7 +19,7 @@ ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:9e246d92eff95642657f806185e04cf2d64ce7d98380064b126fc7c393bf9ea6
+ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:30ea529ae5d089d37779fc6102498dcfb99496a044df877e273f858642afd44f
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -28,7 +28,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # headers and the libharfbuzz.so link name, so this stage downloads that
 # .deb alone, at the build and sha256 apt.lock.json locks, and keeps those
 # two, which the toolchain takes beside the libharfbuzz0b they link.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:3c6cffa594029179614d7093a94ddb26feae7ffaad2809a6e2550839ba4560c4 AS harfbuzz
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b AS harfbuzz
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -54,7 +54,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
 # and libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
 # FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
 # Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:3c6cffa594029179614d7093a94ddb26feae7ffaad2809a6e2550839ba4560c4 AS toolchain
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
