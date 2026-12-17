@@ -436,6 +436,15 @@ branch: RED before the change, GREEN after.
 - `just fixtures`: the media fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
+- **`openvex.json`** holds the two scan findings the image argues are
+  not reachable, each `not_affected` and pinned to the exact version it
+  was argued for: python-jose 3.5.0 (GHSA-3qf3-8w2g-rqmx), whose HMAC
+  path needs a token algorithm `oidc.py`'s RS/ES-only allowlist and
+  `algorithms=[alg]` never allow, and ecdsa 0.19.2 (GHSA-wj6h-64fc-37mp),
+  of which only signature verification is used. Neither has a fix.
+  Remove a statement once Bazarr no longer ships that library, and look
+  at it again when the version moves. No build guard checks the
+  allowlist
 - `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
   `python/sources.toml`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and

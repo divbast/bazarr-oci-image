@@ -1,0 +1,45 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/divbast/bazarr-oci-image/vex/2026-12-17",
+  "author": "Aryan Ameri <github@aryan.ameri.coffee>",
+  "timestamp": "2026-12-17T00:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-3qf3-8w2g-rqmx",
+        "aliases": [
+          "CVE-2026-85394",
+          "CVE-2024-33663",
+          "GHSA-6c5p-j8vq-pqhj",
+          "PYSEC-2024-232",
+          "PYSEC-2026-4298"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/python-jose@3.5.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "python-jose uses a DER-encoded public key as an HMAC secret only when it verifies a token whose header names an HS algorithm. Bazarr's bazarr/app/oidc.py verifies ID tokens with an allowlist of RS256 to RS512 and ES256 to ES512 (_SIGNING_ALGORITHMS), rejects a token whose header alg is not on it or not in the provider's id_token_signing_alg_values_supported before any key is used, takes keys only from the provider's JWKS, and calls jwt.decode(..., algorithms=[alg]), so jose refuses any other algorithm and never builds an HMAC key. Without OIDC enabled, no jose call is made."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-wj6h-64fc-37mp",
+        "aliases": [
+          "CVE-2024-23342"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/ecdsa@0.19.2"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The Minerva timing side channel affects ECDSA signing, key generation and ECDH, and the advisory says signature verification is unaffected. ecdsa is imported only by python-jose, and Bazarr's bazarr/app/oidc.py only verifies ES256, ES384 and ES512 ID tokens with the provider's public keys: it never signs and never generates or exchanges an EC key."
+    }
+  ]
+}

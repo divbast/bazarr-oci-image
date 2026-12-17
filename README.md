@@ -541,6 +541,16 @@ by it. Each tool's component is its carrier's own; only where it sits in
 the image is added. The SBOM also names Bazarr, by its commit, with the
 four patches.
 
+`openvex.json` argues two findings that Bazarr 1.6.3's OIDC login
+brought in, both `not_affected`: python-jose 3.5.0 (GHSA-3qf3-8w2g-rqmx)
+and ecdsa 0.19.2 (GHSA-wj6h-64fc-37mp). Bazarr's `oidc.py` verifies
+tokens only with RS and ES algorithms, which it passes to jose as the one
+allowed algorithm, so jose's HMAC key is never built, and it only
+verifies signatures, never signs. Neither library has a fix. Each
+statement names its exact version, so a new version of either brings the
+finding back to be looked at; remove a statement when Bazarr stops
+shipping that library.
+
 ## Dependency updates
 
 Renovate opens a pull request for each new input, and adds it to the
