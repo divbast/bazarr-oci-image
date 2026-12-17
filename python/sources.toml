@@ -65,18 +65,15 @@ build = [
 # already as new, so the entry goes, and unless every requirement the
 # packages in libs/ make of one is met: uv does not see those, so each is
 # written here. Each lower bound is the version of the copy in Bazarr
-# 1.6.2's libs/, which replace_libs.py requires the release to be newer
+# 1.6.3's libs/, which replace_libs.py requires the release to be newer
 # than; it also has Renovate's pep621 manager read the entry, which it
 # skips with no version.
 vendored = [
-    "certifi>2026.6.17",
+    "certifi>2026.10.23",
     "dnspython>2.8.0",
     # Built from source with MSGPACK_PUREPYTHON=1, pure Python, as
     # upstream's copy is
-    "msgpack>1.2.1",
-    "oauthlib>3.3.1",
-    "soupsieve>2.8.4",
-    # The requests in Bazarr's libs/ asks for urllib3<3,>=1.26. Lift the
-    # <3 when it takes urllib3 3
-    "urllib3>2.7.0,<3",
+    "msgpack>1.2.3",
+    "oauthlib>4.0.0",
+    "soupsieve>2.10",
 ]

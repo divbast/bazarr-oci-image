@@ -442,8 +442,8 @@ divbast/native-tools, by digest. Each tool's licence notices are in
 
 Bazarr ships its own copies of most of the Python packages it uses, in
 `libs/`, and Python loads those first. The image keeps them as Bazarr
-ships them but for six, which it replaces with newer releases that fix
-the advisories the scan reports in Bazarr's copies: certifi, urllib3,
+ships them but for five, which it replaces with newer releases that fix
+the advisories the scan reports in Bazarr's copies: certifi,
 dnspython, msgpack, oauthlib and soupsieve. Each is the release
 `uv.lock` holds in its dependency group `vendored`, which
 `python/sources.toml` lists, held to its sha256, and pure Python, as
@@ -541,6 +541,16 @@ by it. Each tool's component is its carrier's own; only where it sits in
 the image is added. The SBOM also names Bazarr, by its commit, with the
 four patches.
 
+`openvex.json` argues two findings that Bazarr 1.6.3's OIDC login
+brought in, both `not_affected`: python-jose 3.5.0 (GHSA-3qf3-8w2g-rqmx)
+and ecdsa 0.19.2 (GHSA-wj6h-64fc-37mp). Bazarr's `oidc.py` verifies
+tokens only with RS and ES algorithms, which it passes to jose as the one
+allowed algorithm, so jose's HMAC key is never built, and it only
+verifies signatures, never signs. Neither library has a fix. Each
+statement names its exact version, so a new version of either brings the
+finding back to be looked at; remove a statement when Bazarr stops
+shipping that library.
+
 ## Dependency updates
 
 Renovate opens a pull request for each new input, and adds it to the
@@ -553,7 +563,7 @@ merge queue once every check passes:
   images have none;
 - each Python package in `uv.lock`, within the ranges `pyproject.toml`
   gives it: what Bazarr's requirements name, the packages the source
-  builds need, and the six releases that replace Bazarr's own copies;
+  builds need, and the five releases that replace Bazarr's own copies;
 - the Docker Hardened Images, with the Python runtime and its `-dev`
   image in one pull request, and the packages the build stages install,
   all in one pull request.
@@ -566,9 +576,8 @@ commit and `python/sources.toml`, and has uv resolve it into `uv.lock`.
 A pull request that moves Bazarr, the DHI Python or `uv.lock` runs it,
 so the project moves with them. Renovate moves a package within the range
 `pyproject.toml` gives it, and never a range, so it proposes no version
-the build must refuse: numpy stays below Bazarr's `<2.4.0`, and urllib3
-below the `<3` that `python/sources.toml` gives it for the requests in
-Bazarr's `libs/`. Each resolve takes only releases at least 3 days old.
+the build must refuse: numpy stays below Bazarr's `<2.4.0`. Each resolve
+takes only releases at least 3 days old.
 A source build's own requirements come from its source release: lxml
 names the Cython its build needs, and the command writes that range
 into the project, so the pull request that moves lxml moves Cython with

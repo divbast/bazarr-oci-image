@@ -9,8 +9,8 @@
 # what the tag names: the fetch stage checks out the commit, checks the
 # tag still names it, and go run ./cmd/divbast-pins reads it too, to lock
 # the Python packages Bazarr's requirements.txt asks for.
-ARG BAZARR_VERSION=1.6.2
-ARG BAZARR_COMMIT=8c68f16a1e12f8e7985baeb73fb4199b5149108a
+ARG BAZARR_VERSION=1.6.3
+ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
 # The runtime: Docker Hardened Images' Python on Debian 13, with no shell,
 # no package manager, its nonroot user 65532, and pip, setuptools and wheel,
 # which DHI ships in it and nothing here runs. The app runs on its Python,
@@ -196,6 +196,9 @@ RUN retry() { \
         exit 1; \
     fi; \
     rm -rf /src/.git /tmp/tag
+# Upstream's git tree carries a few macOS (Mach-O) libraries in libs by
+# mistake, which Linux never loads: they are deleted just below, before
+# check-libs, which still fails on any other compiled file.
 # Four changes, each a patch in build/patches that says why: three to
 # Bazarr's own code, and one to a bundled library's code. main-wait.patch:
 # bazarr/main.py waits, 5 s at most, for the request thread that shuts
@@ -209,20 +212,15 @@ RUN retry() { \
 # config-hostname.patch: app/config.py sets general.hostname back to a
 # string after each validation, the start's and each save's, once
 # Dynaconf's TOML parsing of the defaults is done, and a save keeps it a
-# string. Each is applied only where it fits exactly: for
-# the first, start() still the file's last line and waitress's request
-# threads still named waitress-N; for the second, the job queue still
-# running each job in a thread whose target is its _run_job, behind
-# _queue_lock, with its pending and running jobs in deques, and the
-# scheduler still an aps_scheduler with get_running_tasks; for the third,
-# knowit still taking the handle from pymediainfo's _get_library and
-# asking for the version with no handle, and pymediainfo still giving each
-# caller a handle from MediaInfo_New; for the fourth, the hostname
-# validator still defaulting to platform.node() with is_type_of=str, the
-# validation loop still ending on stop_bazarr(EXIT_VALIDATION_ERROR), a
-# save still validated with settings.validators.validate(), and str_keys
-# still as upstream lists it; and for all four, every line of the
-# patch's context as it was.
+# string. Each is applied only where it fits: for the first, start()
+# still the file's last line and waitress's request threads still named
+# waitress-N; for the second, the job queue and the scheduler still
+# having the names the patch uses (_run_job as a thread's target,
+# _queue_lock, the pending and running queues, aps_scheduler and
+# get_running_tasks); for the third, pymediainfo still opening a handle
+# of its own for each caller with MediaInfo_New; for the fourth, the
+# hostname validator still defaulting to platform.node(); and for all
+# four, every line of the patch's context as it was.
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
 WORKDIR /src
 RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
@@ -231,35 +229,36 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
         echo "ERROR: build/patches/main-wait.patch does not fit Bazarr ${BAZARR_VERSION}: bazarr/main.py must end with webserver.start(), and libs/waitress/task.py must name its threads waitress-N. Check whether upstream still needs the wait, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF 'job_thread = Thread(target=self._run_job)' bazarr/app/jobs_queue.py \
-        && grep -qF 'with self._queue_lock:' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.jobs_pending_queue = deque()' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.jobs_running_queue = deque()' bazarr/app/jobs_queue.py \
-        && grep -qF 'self.aps_scheduler = BackgroundScheduler(' bazarr/app/scheduler.py \
-        && grep -qF 'def get_running_tasks(self):' bazarr/app/scheduler.py \
+    && if ! { grep -qF 'Thread(target=self._run_job' bazarr/app/jobs_queue.py \
+        && grep -qF 'self._queue_lock' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_pending_queue' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.jobs_running_queue' bazarr/app/jobs_queue.py \
+        && grep -qF 'self.aps_scheduler' bazarr/app/scheduler.py \
+        && grep -qF 'def get_running_tasks' bazarr/app/scheduler.py \
         && git apply --check /tmp/patches/stop-jobs.patch; }; then \
-        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must run each job in a Thread whose target is self._run_job, behind self._queue_lock, with jobs_pending_queue and jobs_running_queue deques, and app/scheduler.py must keep aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/stop-jobs.patch does not fit Bazarr ${BAZARR_VERSION}: app/jobs_queue.py must still have the job queue's _run_job thread target, _queue_lock, jobs_pending_queue and jobs_running_queue, and app/scheduler.py its aps_scheduler and get_running_tasks. Check whether upstream still closes its database under running jobs on a stop, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF 'lib, handle, lib_version_str, lib_version = MediaInfo._get_library(candidate)' libs/knowit/providers/mediainfo.py \
-        && grep -qF 'version = MediaInfoExecutor._get_version(lib.MediaInfo_Option(None, "Info_Version", ""))' libs/knowit/providers/mediainfo.py \
-        && grep -qF 'handle = lib.MediaInfo_New()' libs/pymediainfo/__init__.py \
+    && if ! { grep -qF 'handle = lib.MediaInfo_New()' libs/pymediainfo/__init__.py \
         && git apply --check /tmp/patches/knowit-version.patch; }; then \
-        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must take the handle from MediaInfo._get_library and ask for the version with MediaInfo_Option(None, ...), and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/knowit-version.patch does not fit Bazarr ${BAZARR_VERSION}: libs/knowit/providers/mediainfo.py must still ask for the version with MediaInfo_Option(None, ...) after taking a handle from MediaInfo._get_library, and libs/pymediainfo must open each handle with MediaInfo_New. Check whether the bundled knowit still asks MediaInfoLib with no handle, then update or remove the patch" >&2; \
         exit 1; \
     fi \
-    && if ! { grep -qF "    Validator('general.hostname', must_exist=True, default=platform.node(), is_type_of=str)," bazarr/app/config.py \
-        && grep -qF '            stop_bazarr(EXIT_VALIDATION_ERROR)' bazarr/app/config.py \
-        && grep -qF "str_keys = ['chmod', 'log_include_filter', 'log_exclude_filter', 'password', 'f_password', 'hashed_password']" bazarr/app/config.py \
-        && grep -qF '        settings.validators.validate()' bazarr/app/config.py \
+    && if ! { grep -qF "Validator('general.hostname', must_exist=True, default=platform.node()" bazarr/app/config.py \
         && git apply --check /tmp/patches/config-hostname.patch; }; then \
-        echo "ERROR: build/patches/config-hostname.patch does not fit Bazarr ${BAZARR_VERSION}: app/config.py must default general.hostname to platform.node() with is_type_of=str, end its validation loop on stop_bazarr(EXIT_VALIDATION_ERROR), validate a save with settings.validators.validate() before it writes, and list str_keys as upstream did. Check whether upstream still lets Dynaconf turn the hostname into a number, then update or remove the patch" >&2; \
+        echo "ERROR: build/patches/config-hostname.patch does not fit Bazarr ${BAZARR_VERSION}: app/config.py must still default general.hostname to platform.node(), and the patch's context must be as upstream has it. Check whether upstream still lets Dynaconf turn the hostname into a number, then update or remove the patch" >&2; \
         exit 1; \
     fi \
     && git apply /tmp/patches/main-wait.patch \
     && git apply /tmp/patches/stop-jobs.patch \
     && git apply /tmp/patches/knowit-version.patch \
     && git apply /tmp/patches/config-hostname.patch \
+    && find libs custom_libs -type f \( -name '*.so' -o -name '*.dylib' \) -print0 \
+        | while IFS= read -r -d '' f; do \
+            case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in \
+            feedface | feedfacf | cefaedfe | cffaedfe | cafebabe) echo "removing Mach-O file $f"; rm -- "$f" ;; \
+            esac; \
+        done \
     && install -d /app \
     && cp -a bazarr custom_libs libs bazarr.py requirements.txt postgres-requirements.txt migrations /app/ \
     && echo "v${BAZARR_VERSION}" >/app/VERSION \

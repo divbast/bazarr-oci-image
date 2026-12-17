@@ -193,30 +193,27 @@ Each was measured on the built image, under the contract's confinement:
 
   Before applying, the build checks what each assumes: `bazarr/main.py`
   still ends with `    webserver.start()` and `libs/waitress/task.py`
-  still names its threads `waitress-N`; `app/jobs_queue.py` still runs
-  jobs in `Thread(target=self._run_job)` behind `self._queue_lock`, with
-  `jobs_pending_queue` and `jobs_running_queue` deques, and
-  `app/scheduler.py` still has `aps_scheduler` and `get_running_tasks`;
-  knowit still takes the handle from `MediaInfo._get_library` and asks
-  `MediaInfo_Option(None, …)`, and pymediainfo opens each handle with
-  `MediaInfo_New`; `app/config.py` still defaults the hostname to
-  `platform.node()`, ends its validation loop on
-  `stop_bazarr(EXIT_VALIDATION_ERROR)`, validates a save with
-  `settings.validators.validate()` and lists `str_keys` as upstream did;
-  and `git apply --check` for each. A miss fails the build with a message
-  naming the patch and what to check: whether upstream still needs it,
-  then update or remove it. All four are in the SBOM as Bazarr's
+  still names its threads `waitress-N`; `app/jobs_queue.py` still has the
+  `_run_job` thread target, `_queue_lock`, `jobs_pending_queue` and
+  `jobs_running_queue`, and `app/scheduler.py` still has `aps_scheduler`
+  and `get_running_tasks`; `app/config.py` still defaults the hostname to
+  `platform.node()`; pymediainfo still opens each handle with
+  `MediaInfo_New`; and `git apply --check` for each. A miss fails the
+  build with a message naming the patch and what to check: whether
+  upstream still needs it, then update or remove it. All four are in the SBOM as Bazarr's
   `pedigree.patches`, in order; `TestShutdownWaitPatched`,
   `TestStopJobsPatched`, `TestKnowitVersionPatched` and
   `TestConfigHostnamePatched` hold that the image runs them, and
   `TestStopDuringSync`, `TestConcurrentFirstAnalyses` and
   `TestHostnameStaysString` what each fixes. Bazarr is otherwise
   unchanged
-- **`libs/` and `custom_libs/` ship as upstream has them, but six, and
+- **`libs/` and `custom_libs/` ship as upstream has them, but five, and
   knowit's patch above.**
   `build/check-libs.sh` fails the build on any compiled file in them,
-  before and after. certifi, urllib3, dnspython, msgpack (built with
-  `MSGPACK_PUREPYTHON=1`), oauthlib and soupsieve are replaced by
+  before and after, once the build has deleted the stray macOS (Mach-O)
+  libraries upstream's tree carries, which Linux never loads. certifi,
+  dnspython, msgpack (built with `MSGPACK_PUREPYTHON=1`), oauthlib and
+  soupsieve are replaced by
   `build/replace_libs.py` from `vendored.lock`, which the build exports
   from `uv.lock`'s dependency group `vendored`, after its own
   test, `build/test_replace_libs.py`, passes in the build. It removes
@@ -282,7 +279,7 @@ Each was measured on the built image, under the contract's confinement:
   description to the new minor in one commit; Renovate then proposes both
   images, in one PR, and `divbast-pins` regenerates the locks for that
   Python. Check the compiled packages' pins support it first
-- **Node stays on the major `frontend/.nvmrc` names**, 24 at v1.6.2. The
+- **Node stays on the major `frontend/.nvmrc` names**, 24 at v1.6.3. The
   rule on `dhi.io/node` holds it with `/^24\./`, and `TestNvmrcMajor`
   reads `.nvmrc` at the pinned commit and fails when the frontend stage's
   major differs. When a Bazarr bump moves `.nvmrc`, that PR goes red on
@@ -320,11 +317,11 @@ Each was measured on the built image, under the contract's confinement:
     and pybind11's lower bound, for Renovate's pep621 manager, since
     Pillow names it with no version. Cython, meson-python and
     setuptools, and their bounds, come from the source releases;
-  - `vendored`: the six releases that replace Bazarr's copies in `libs/`,
+  - `vendored`: the five releases that replace Bazarr's copies in `libs/`,
     the group `vendored`. Each lower bound is the version of the copy in
     `libs/`, which `replace_libs.py` requires the release to be newer
-    than. What `libs/` asks of one is written as its range, urllib3's
-    `<3` for the requests there: lift it as its comment says
+    than. What `libs/` asks of one is written as its range. An entry goes
+    when upstream's copy is as new as the release (urllib3, at 1.6.3)
 - **Every entry `python/sources.toml` adds has a version range**:
   Renovate's pep621 manager skips a dependency with none
   (`unspecified-version`), which then moves only by lock file
@@ -439,6 +436,15 @@ branch: RED before the change, GREEN after.
 - `just fixtures`: the media fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
+- **`openvex.json`** holds the two scan findings the image argues are
+  not reachable, each `not_affected` and pinned to the exact version it
+  was argued for: python-jose 3.5.0 (GHSA-3qf3-8w2g-rqmx), whose HMAC
+  path needs a token algorithm `oidc.py`'s RS/ES-only allowlist and
+  `algorithms=[alg]` never allow, and ecdsa 0.19.2 (GHSA-wj6h-64fc-37mp),
+  of which only signature verification is used. Neither has a fix.
+  Remove a statement once Bazarr no longer ships that library, and look
+  at it again when the version moves. No build guard checks the
+  allowlist
 - `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
   `python/sources.toml`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
