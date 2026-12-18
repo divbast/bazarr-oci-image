@@ -28,7 +28,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # headers and the libharfbuzz.so link name, so this stage downloads that
 # .deb alone, at the build and sha256 apt.lock.json locks, and keeps those
 # two, which the toolchain takes beside the libharfbuzz0b they link.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b AS harfbuzz
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647 AS harfbuzz
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -54,7 +54,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
 # and libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
 # FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
 # Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b AS toolchain
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647 AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022

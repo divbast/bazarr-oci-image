@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261217003758"
+date = "20261218000000"
 
 # DHI's libharfbuzz-dev cannot be installed: it depends on GObject
 # introspection packages DHI does not build. Pillow needs only its C
@@ -24,8 +24,8 @@ date = "20261217003758"
 # No Depends are resolved, so the stage's own image serves as the status.
 [[stage]]
 name = "harfbuzz"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b"
-status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
+status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
 kind = "download"
 nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 
@@ -39,7 +39,7 @@ nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 # goes back to an older one. Renovate moves each pair in one pull request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -80,7 +80,7 @@ packages = [
 # extensions link, and what each of those depends on.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:556023ae2435e7bbe63bea135e9f40cc95c17b140e6b21e49ea35f91293ce85b"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
 status_image = "dhi.io/python:3.13.18-debian13@sha256:30ea529ae5d089d37779fc6102498dcfb99496a044df877e273f858642afd44f"
 kind = "download"
 packages = [
