@@ -289,20 +289,24 @@ Each was measured on the built image, under the contract's confinement:
 ## Python dependencies
 
 - **The image's Python packages are a uv project**: `pyproject.toml` and
-  `uv.lock` at the root. `go run ./cmd/divbast-pins` writes
-  `pyproject.toml` from `python/sources.toml` and the Containerfile's DHI
-  Python, has uv resolve it into `uv.lock`, and sets `ty.toml`'s
-  `python-version`. The group `build` is what each source release
-  `uv.lock` takes, of the app's set and `vendored`'s (a package with no
-  pure wheel), asks for in its `[build-system]` requires, read from the
+  `uv.lock` at the root. **divbast/ci's `divbast-pins`**, run with
+  `go run ./cmd/divbast-ci-checkout` and then
+  `go -C .ci run ./cmd/divbast-pins -C ..`, writes `pyproject.toml` from
+  `python/sources.toml` and the Containerfile's DHI Python, has uv
+  resolve it into `uv.lock`, and sets `ty.toml`'s `python-version`. The
+  group `build` is what each source release `uv.lock` takes, of the
+  app's set and `vendored`'s (a package with no pure wheel), asks for in
+  its `[build-system]` requires, read from the
   release, checked by its sha256 and never run, markers judged for the
   image's Linux CPython, each backend's asks and `build`'s met together
   in one range, and asks no release meets together an error naming both;
   it locks again until that group stays. It writes every file or none.
-  `just lint` runs it with `-check`, which fetches Bazarr's
-  `requirements.txt` and the committed lock's source releases and diffs
-  `pyproject.toml` and `ty.toml`, then runs `uv lock --check --offline`
-- **`python/sources.toml`** holds, each key required:
+  `just lint` runs it with `-check`, built by `just ci-tools` as
+  `.ci/bin/divbast-pins`, which fetches Bazarr's `requirements.txt` and
+  the committed lock's source releases and diffs `pyproject.toml` and
+  `ty.toml`, then runs `uv lock --check --offline`
+- **`python/sources.toml`** is read strictly by divbast/ci's
+  `divbast-pins`, and holds, each key required:
   - `requirements`: Bazarr's `requirements.txt` at `${BAZARR_COMMIT}`.
     Its per-line `--only-binary=Pillow` is dropped: Pillow is built from
     source;
@@ -350,17 +354,17 @@ main, and a PR that fails in the queue is marked red until its next commit:
 - Bazarr's GitHub releases, stable only (`ignoreUnstable`, a versioning
   that reads `-beta.N` as a pre-release), with the commit, 3-day hold;
 - the three carriers' digests, no hold;
-- Bazarr's releases run `go run ./cmd/divbast-pins` as a post-upgrade
-  task, so `pyproject.toml` and `uv.lock` move in the same PR;
+- Bazarr's releases run divbast-pins as a post-upgrade task, so
+  `pyproject.toml` and `uv.lock` move in the same PR;
 - each package in `uv.lock`, by Renovate's pep621 manager, within
   `pyproject.toml`'s ranges (`in-range-only`), and never a range; lock
   file maintenance on the org preset's schedule; `exclude-newer` holds
-  every resolve to releases 3 days old; each runs
-  `go run ./cmd/divbast-pins` as a post-upgrade task, so the build group
-  follows the source releases the lock moves to;
+  every resolve to releases 3 days old; each runs divbast-pins as a
+  post-upgrade task, so the build group follows the source releases the
+  lock moves to;
 - the DHI images, the Python runtime and `-dev` in one group, which
-  also runs `go run ./cmd/divbast-pins`, so `pyproject.toml`, `uv.lock`
-  and `ty.toml`'s `python-version` follow the image's Python, with
+  also runs divbast-pins, so `pyproject.toml`, `uv.lock` and
+  `ty.toml`'s `python-version` follow the image's Python, with
   mise.toml's `core:python`, held to 3.13 with the images, and
   the build stages' DHI packages in another, `DHI build packages`, from
   divbast/renovate-config's manager over `apt.toml`; libpq-dev and libpq5
@@ -370,7 +374,13 @@ main, and a PR that fails in the queue is marked red until its next commit:
   `go run ./cmd/divbast-ci-checkout` and
   `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
-  copy of ci's, which `go-lint` checks
+  copy of ci's, which `go-lint` checks;
+- divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
+  the generated files follow a new divbast-pins in the same PR
+
+A PR above that runs divbast-pins runs `go run ./cmd/divbast-ci-checkout`
+and then `go -C .ci run ./cmd/divbast-pins -C ..`, which ci's
+`RENOVATE_ALLOWED_COMMANDS` allows, with Go, Python and uv installed.
 
 **A Renovate change is proven by a local-platform lookup**, ci's pinned
 Renovate image, `RENOVATE_PLATFORM=local`, `--dry-run=lookup`, with this
@@ -413,7 +423,8 @@ branch: RED before the change, GREEN after.
   every workflow pins: the reusable workflows, the recipes the justfile
   imports, the Go tools in `.ci/bin/` (`divbast-verify-images`,
   `divbast-scan`, `divbast-testcount` and the rest), the acceptance
-  `harness` and the `contract` suite, and `go/golangci.yml`
+  `harness` and the `contract` suite, `divbast-pins`, and
+  `go/golangci.yml`
 - **divbast/native-tools**, the ffmpeg, mediainfo and unrar carriers
 - **divbast/renovate-config**, the presets `renovate.json` extends, beside
   this repository's own managers and rules
@@ -431,7 +442,8 @@ branch: RED before the change, GREEN after.
   `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test -run
   TestDockerStop ./test/acceptance/`
 - `just lint`: every lint gate, `test/upstream`, ruff and ty over the
-  Python helpers, and `divbast-pins -check`. Needs the network, and Docker
+  Python helpers, then `just ci-tools` and
+  `.ci/bin/divbast-pins -C . -check`. Needs the network, and Docker
   logged in to dhi.io, for `docker build --check`
 - `just fixtures`: the media fixtures again, by hand
 - `just archive`, `just scan`: the image as an OCI archive, then
@@ -445,8 +457,8 @@ branch: RED before the change, GREEN after.
   Remove a statement once Bazarr no longer ships that library, and look
   at it again when the version moves. No build guard checks the
   allowlist
-- `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
-  `python/sources.toml`
+- `go -C .ci run ./cmd/divbast-pins -C ..`: `pyproject.toml` and
+  `uv.lock` from `python/sources.toml`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
@@ -457,7 +469,7 @@ branch: RED before the change, GREEN after.
   justification beside it
 - **Go is modern and idiomatic**, under ci's `go/golangci.yml`, on the
   standard library and `go.yaml.in/yaml/v4` alone, but for
-  `github.com/BurntSushi/toml`, with which divbast-pins and the tests read
+  `github.com/BurntSushi/toml`, with which the tests read
   `python/sources.toml` and `uv.lock`. A check inside a Containerfile
   stage stays bash, under ShellCheck and shfmt; a Python helper is under
   ruff and ty: `build/replace_libs.py` with its own unittest run in the

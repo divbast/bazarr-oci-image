@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# What the image's Python packages are resolved from. go run
-# ./cmd/divbast-pins writes pyproject.toml from this file and the
+# What the image's Python packages are resolved from. divbast/ci's
+# divbast-pins writes pyproject.toml from this file and the
 # Containerfile's DHI Python, and has uv lock it into uv.lock; just lint
-# fails until both are this file's.
+# fails until both are this file's. After go run ./cmd/divbast-ci-checkout,
+# go -C .ci run ./cmd/divbast-pins -C .. runs it here.
 
 # requirements: Bazarr's own requirements.txt, at the commit the
 # Containerfile builds. Its requirements, normalised, become the

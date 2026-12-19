@@ -23,14 +23,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/divbast/bazarr-oci-image/internal/pins"
+	"github.com/BurntSushi/toml"
 )
 
 // containerfile is the Containerfile, from this package's directory.
 const containerfile = "../../Containerfile"
 
-// sourcesTOML is what divbast-pins resolves the image's Python packages
-// from, whose extra names psycopg2 for upstream's psycopg2-binary.
+// sourcesTOML is what divbast/ci's divbast-pins resolves the image's
+// Python packages from, whose extra names psycopg2 for upstream's
+// psycopg2-binary.
 const sourcesTOML = "../../python/sources.toml"
 
 // fetchWithin bounds one file's download, retries included.
@@ -168,15 +169,18 @@ func TestPostgresRequirement(t *testing.T) {
 	if want := "psycopg2-binary>=2.9.5"; got != want {
 		t.Errorf("postgres-requirements.txt says %q; python/sources.toml translates %q", got, want)
 	}
-	data, err := os.ReadFile(sourcesTOML)
-	if err != nil {
+	// Only extra is read here: divbast-pins -check, in just lint, reads
+	// the whole file strictly.
+	type extra struct {
+		Requirement string `toml:"requirement"`
+	}
+	var src struct {
+		Extra []extra `toml:"extra"`
+	}
+	if _, err := toml.DecodeFile(sourcesTOML, &src); err != nil {
 		t.Fatal(err)
 	}
-	src, err := pins.ParseSources(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(src.Extra, func(e pins.Extra) bool { return e.Requirement == "psycopg2>=2.9.5" }) {
+	if !slices.ContainsFunc(src.Extra, func(e extra) bool { return e.Requirement == "psycopg2>=2.9.5" }) {
 		t.Errorf("%s's extra has no psycopg2>=2.9.5, which stands for upstream's psycopg2-binary>=2.9.5", sourcesTOML)
 	}
 }
