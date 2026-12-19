@@ -570,11 +570,11 @@ merge queue once every check passes:
 
 Outside code waits 3 days after its release before Renovate proposes it.
 
-The Python packages are a uv project. `go run ./cmd/divbast-pins`
+The Python packages are a uv project. divbast/ci's `divbast-pins`
 writes `pyproject.toml` from Bazarr's `requirements.txt` at the pinned
 commit and `python/sources.toml`, and has uv resolve it into `uv.lock`.
-A pull request that moves Bazarr, the DHI Python or `uv.lock` runs it,
-so the project moves with them. Renovate moves a package within the range
+A pull request that moves Bazarr, the DHI Python, `uv.lock` or
+divbast/ci runs it, so the project moves with them. Renovate moves a package within the range
 `pyproject.toml` gives it, and never a range, so it proposes no version
 the build must refuse: numpy stays below Bazarr's `<2.4.0`. Each resolve
 takes only releases at least 3 days old.
@@ -628,14 +628,16 @@ gh variable set BAZARR_AUTOMERGE --body disabled
 - `just lint` runs every lint gate: the Go code and its tests,
   `test/upstream` among them, ruff and ty over the Python helpers,
   hadolint and `docker build --check`, REUSE, the workflows, and
-  `go run ./cmd/divbast-pins -check`. It needs the network, and a
+  divbast/ci's `divbast-pins -check`. It needs the network, and a
   running Docker daemon logged in to dhi.io.
-- `go run ./cmd/divbast-pins` writes `pyproject.toml` and `uv.lock` from
+- `go run ./cmd/divbast-ci-checkout`, then
+  `go -C .ci run ./cmd/divbast-pins -C ..`, runs divbast/ci's
+  `divbast-pins`, which writes `pyproject.toml` and `uv.lock` from
   `python/sources.toml`, Bazarr's `requirements.txt` at the pinned commit
   and the Containerfile's DHI Python, and sets `ty.toml`'s
   `python-version` to that Python. Run it after a change to
   `python/sources.toml`; Renovate runs it in each pull request that moves
-  Bazarr or the DHI Python. It needs `uv` and Python 3.13, which
+  Bazarr, the DHI Python, `uv.lock` or divbast/ci. It needs `uv` and Python 3.13, which
   `mise.toml` pins.
 - `just fixtures` makes the suite's media files again, in
   `test/fixtures/Containerfile`'s build, never on the host.

@@ -7,7 +7,7 @@
 # tags the image (app-publish.yml reads it from this line, by the name
 # build.yml gives as version-arg), and the probe carries it. The commit is
 # what the tag names: the fetch stage checks out the commit, checks the
-# tag still names it, and go run ./cmd/divbast-pins reads it too, to lock
+# tag still names it, and divbast/ci's divbast-pins reads it too, to lock
 # the Python packages Bazarr's requirements.txt asks for.
 ARG BAZARR_VERSION=1.6.3
 ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
@@ -293,7 +293,7 @@ RUN retry() { \
 FROM fetch AS app
 COPY --from=frontend /src/frontend/build /app/frontend/build
 
-# The Python packages, from uv.lock, which go run ./cmd/divbast-pins
+# The Python packages, from uv.lock, which divbast/ci's divbast-pins
 # resolves from python/sources.toml. uv, copied in by digest, exports
 # three requirements files from it, offline, each with every file's
 # sha256: the app's set, the build group's backends, and the vendored
