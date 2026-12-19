@@ -442,7 +442,7 @@ branch: RED before the change, GREEN after.
   `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test -run
   TestDockerStop ./test/acceptance/`
 - `just lint`: every lint gate, `test/upstream`, ruff and ty over the
-  Python helpers, then `just ci-tools` and
+  Python helpers, and, in `app-lint`,
   `.ci/bin/divbast-pins -C . -check`. Needs the network, and Docker
   logged in to dhi.io, for `docker build --check`
 - `just fixtures`: the media fixtures again, by hand

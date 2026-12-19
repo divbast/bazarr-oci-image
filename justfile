@@ -68,14 +68,10 @@ lint:
 # The build's Python helpers, the deps stage's pip check and the import
 # test's script, formatted as ruff format leaves them, under every ruff
 # rule but the few ruff.toml lifts, and type-checked by ty, with no cache
-# written to the checkout; then the uv project, whose pyproject.toml must
-# be what python/sources.toml gives, as divbast/ci's divbast-pins -check,
-# which ci-tools builds, finds it against Bazarr's requirements.txt, and
-# whose uv.lock uv must find current, offline
+# written to the checkout. app-lint runs divbast-pins -check over the uv
+# project
 python-lint:
     ruff format --no-cache --check . && ruff check --no-cache . && ty check .
-    {{ just_executable() }} ci-tools
-    '{{ ci_dir }}/bin/divbast-pins' -C . -check
 
 # Make the acceptance suite's media fixtures in test/fixtures/Containerfile's
 # build stage, never on the host, and write them to test/fixtures/media.
