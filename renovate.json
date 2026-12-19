@@ -100,7 +100,7 @@
       }
     },
     {
-      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing python-lint's -check after it. Its fileFilters are those of the rules above that run it. The Python is a 3.13, which pyproject.toml's requires-python admits, as for Bazarr's releases above.",
+      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The Python is a 3.13, which pyproject.toml's requires-python admits, as for Bazarr's releases above.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["divbast/ci"],
       "constraints": { "python": "==3.13.*" },
