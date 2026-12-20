@@ -13,4 +13,4 @@
 # alone, and dhi.io refuses an anonymous pull; docker.io's official images
 # take one. It takes the same POSTGRES_USER, POSTGRES_PASSWORD and
 # POSTGRES_DB, and drops from root to its postgres user itself.
-FROM docker.io/library/postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS postgres
+FROM docker.io/library/postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS postgres
