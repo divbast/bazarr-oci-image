@@ -19,7 +19,7 @@
 # it too. Renovate moves this Python in the DHI Python pull request,
 # within 3.13, as renovate.json holds the images. This uv shares the group
 # "uv" with the Containerfile's uv image, whose bump may come first
-"aqua:astral-sh/uv" = "0.13.17"
+"aqua:astral-sh/uv" = "0.14.0"
 "core:python" = "3.13.18"
 "aqua:rhysd/actionlint" = "1.7.12"
 "pipx:reuse" = "6.3.0"
