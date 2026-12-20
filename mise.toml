@@ -18,8 +18,7 @@
 # The import test's and pip_check.py's unit tests run their scripts with
 # it too. Renovate moves this Python in the DHI Python pull request,
 # within 3.13, as renovate.json holds the images. This uv shares the group
-# "uv" with the Containerfile's uv image, whose bump may come first:
-# Docker tags carry no release date, so the 3-day hold delays only this one
+# "uv" with the Containerfile's uv image, whose bump may come first
 "aqua:astral-sh/uv" = "0.13.17"
 "core:python" = "3.13.18"
 "aqua:rhysd/actionlint" = "1.7.12"

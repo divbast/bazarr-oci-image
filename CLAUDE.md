@@ -247,7 +247,7 @@ Each was measured on the built image, under the contract's confinement:
   `COPY --from=` that names it, the sbom stage's included: one digest per
   carrier. `divbast-verify-images` checks each digest's attestation by
   native-tools' `build.yml` on main, and Renovate's dockerfile manager
-  moves it, with no age hold. A carrier's tool is never built here: a
+  moves it. A carrier's tool is never built here: a
   change to how one is built is a change there. ffmpeg and ffprobe sit
   together in `/usr/local/bin`, `libmediainfo.so.0` in
   `/usr/local/mediainfo/lib`, where knowit's ctypes finds it, and each
@@ -352,14 +352,14 @@ merges it with a squash; Renovate rebases it only when it conflicts with
 main, and a PR that fails in the queue is marked red until its next commit:
 
 - Bazarr's GitHub releases, stable only (`ignoreUnstable`, a versioning
-  that reads `-beta.N` as a pre-release), with the commit, 3-day hold;
-- the three carriers' digests, no hold;
+  that reads `-beta.N` as a pre-release), with the commit;
+- the three carriers' digests;
 - Bazarr's releases run divbast-pins as a post-upgrade task, so
   `pyproject.toml` and `uv.lock` move in the same PR;
 - each package in `uv.lock`, by Renovate's pep621 manager, within
   `pyproject.toml`'s ranges (`in-range-only`), and never a range; lock
-  file maintenance on the org preset's schedule; `exclude-newer` holds
-  every resolve to releases 3 days old; each runs divbast-pins as a
+  file maintenance on the org preset's schedule; no `exclude-newer`
+  holds a resolve, so uv takes the newest release; each runs divbast-pins as a
   post-upgrade task, so the build group follows the source releases the
   lock moves to;
 - the DHI images, the Python runtime and `-dev` in one group, which

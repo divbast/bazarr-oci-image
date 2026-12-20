@@ -559,16 +559,13 @@ merge queue once every check passes:
 - each stable Bazarr release, with its commit, and never a beta;
 - each new digest of the three carriers, `ghcr.io/divbast/ffmpeg:bazarr`,
   `ghcr.io/divbast/mediainfo:latest` and `ghcr.io/divbast/unrar:latest`,
-  which divbast/native-tools publishes, with no wait, as divbast's own
-  images have none;
+  which divbast/native-tools publishes;
 - each Python package in `uv.lock`, within the ranges `pyproject.toml`
   gives it: what Bazarr's requirements name, the packages the source
   builds need, and the five releases that replace Bazarr's own copies;
 - the Docker Hardened Images, with the Python runtime and its `-dev`
   image in one pull request, and the packages the build stages install,
   all in one pull request.
-
-Outside code waits 3 days after its release before Renovate proposes it.
 
 The Python packages are a uv project. divbast/ci's `divbast-pins`
 writes `pyproject.toml` from Bazarr's `requirements.txt` at the pinned
@@ -577,7 +574,7 @@ A pull request that moves Bazarr, the DHI Python, `uv.lock` or
 divbast/ci runs it, so the project moves with them. Renovate moves a package within the range
 `pyproject.toml` gives it, and never a range, so it proposes no version
 the build must refuse: numpy stays below Bazarr's `<2.4.0`. Each resolve
-takes only releases at least 3 days old.
+takes the newest release that fits.
 A source build's own requirements come from its source release: lxml
 names the Cython its build needs, and the command writes that range
 into the project, so the pull request that moves lxml moves Cython with
