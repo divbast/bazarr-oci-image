@@ -42,6 +42,4 @@ vendored = [
 
 [tool.uv]
 package = false
-# No release newer than 3 days, on every resolve, Renovate's included
-exclude-newer = "3 days"
 environments = ["sys_platform == 'linux' and platform_python_implementation == 'CPython'"]
