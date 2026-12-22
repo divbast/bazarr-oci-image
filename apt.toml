@@ -24,8 +24,8 @@ date = "20261222000000"
 # No Depends are resolved, so the stage's own image serves as the status.
 [[stage]]
 name = "harfbuzz"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
-status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:66966cf1b9f1e2fd118db4e06b6c3d5ee8e2960bbd9fb1ca36c2ee05ababf021"
+status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:66966cf1b9f1e2fd118db4e06b6c3d5ee8e2960bbd9fb1ca36c2ee05ababf021"
 kind = "download"
 nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 
@@ -39,7 +39,7 @@ nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 # goes back to an older one. Renovate moves each pair in one pull request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:66966cf1b9f1e2fd118db4e06b6c3d5ee8e2960bbd9fb1ca36c2ee05ababf021"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -80,15 +80,15 @@ packages = [
 # extensions link, and what each of those depends on.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
-status_image = "dhi.io/python:3.13.18-debian13@sha256:07db06c0349a9a7fc17d10604d3fe63f8f2cc3e8ea8fa16e1d1d6dd78d5f9d88"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:66966cf1b9f1e2fd118db4e06b6c3d5ee8e2960bbd9fb1ca36c2ee05ababf021"
+status_image = "dhi.io/python:3.13.18-debian13@sha256:1db02ecb18e410dfac861f8d9bf0da4eda4046d380858da2dac935963246b32f"
 kind = "download"
 packages = [
   "libabsl20240722=20240722.0-4+deb13u0+dhi0",
   "libaom3=3.12.1-1+deb13u1+dhi1",
   "libatomic1=14.2.0-19+deb13u0+dhi9",
   "libavif16=1.2.1-1.2+deb13u0+dhi0",
-  "libblkid1=2.41.5-0+deb13u1+dhi4",
+  "libblkid1=2.41.5-0+deb13u1+dhi5",
   "libbrotli1=1.1.0-2+deb13u1+dhi2",
   "libcom-err2=1.47.2-3+deb13u0+dhi1",
   "libdav1d7=1.5.1-1+deb13u0+dhi0",
@@ -111,7 +111,7 @@ packages = [
   "liblcms2-2=2.16-2+deb13u2+dhi2",
   "libldap2=2.6.10+dfsg-1+deb13u0+dhi1",
   "liblerc4=4.0.0+ds-5+deb13u0+dhi1",
-  "libmount1=2.41.5-0+deb13u1+dhi4",
+  "libmount1=2.41.5-0+deb13u1+dhi5",
   "libopenjp2-7=2.5.3-2.1~deb13u2+dhi3",
   "libpcre2-8-0=10.46-1~deb13u3+dhi0",
   "libpng16-16t64=1.6.48-1+deb13u6+dhi0",
