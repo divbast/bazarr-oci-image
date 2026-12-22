@@ -271,7 +271,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 
 # The frontend, which upstream's zip carries built and its git tree does
 # not: on DHI's node -dev image, of the major frontend/.nvmrc names, which
-# test/upstream checks. npm ci installs what package-lock.json locks and
+# upstream checks. npm ci installs what package-lock.json locks and
 # nothing else, and --ignore-scripts keeps every package's install script
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
@@ -605,8 +605,8 @@ EOF
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:77ec03a51bbf0b91b84ed3ded42b5baa3ce6943443db173c102217c4c84387cf AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
-# go.mod's replace names ./.ci, which the build context leaves out: the
-# command imports nothing from divbast/ci, so Go never looks for it
+# The root module needs nothing from divbast/ci: the acceptance suite,
+# which does, is the test module's, which the build never reads
 COPY go.mod go.sum ./
 COPY cmd/divbast-bazarr/ cmd/divbast-bazarr/
 COPY internal/supervise/ internal/supervise/

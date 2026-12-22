@@ -272,7 +272,7 @@ Each was measured on the built image, under the contract's confinement:
   `allowedVersions` `/^3\.13\./`. **A range such as `<3.14` does not
   work**: docker versioning reads no ranges, so Renovate falls back to
   npm's rules, where `3.13.18-debian13` is a pre-release, which no range
-  takes, and every Python update is held. `test/upstream`'s
+  takes, and every Python update is held. `upstream`'s
   `TestPythonWithinBazarrLimit` reads the limit from `bazarr.py` at
   `BAZARR_COMMIT` and fails when the runtime is newer. To lift it, once
   a stable Bazarr raises the limit: change the rule's expression and its
@@ -390,7 +390,7 @@ branch: RED before the change, GREEN after.
 ## The acceptance suite and its fixtures
 
 - **The suite is Go, on divbast/ci's harness**, in `test/acceptance`,
-  one topic per file. Every container runs under
+  one topic per file, in the `test` module of its own (below). Every container runs under
   `harness.Contract("16m")`, the exact confinement the contract claims,
   and the API key Bazarr makes is hidden from all output through
   `redacting`. It covers the contract, startup and versions, the CA
@@ -403,7 +403,7 @@ branch: RED before the change, GREEN after.
   `test/acceptance/testdata/images.Dockerfile`), a hostname that reads as
   a number, and Sonarr and Radarr through a fake that answers the calls
   Bazarr makes, each pinned to its method
-- **`test/upstream`** runs at lint time, not against an image: it reads
+- **`upstream`** runs at lint time, not against an image: it reads
   `frontend/.nvmrc`, `bazarr.py` and `postgres-requirements.txt` from
   GitHub at `BAZARR_COMMIT`
 - **The media fixtures are committed**, in `test/fixtures/media`, made by
@@ -412,9 +412,9 @@ branch: RED before the change, GREEN after.
   `test/fixtures/make-fixtures.sh` says. **Renovate proposes nothing for
   `test/fixtures/`**: a disabled packageRule over `test/fixtures/**`,
   since its pins are the record of what made the committed files, and
-  nothing in CI builds that Containerfile. It is a packageRule, never
-  `ignorePaths`, which would replace divbast/renovate-config's list
-  instead of adding to it. A change to it moves only with a `just
+  nothing in CI builds that Containerfile. It is a packageRule, not an
+  `ignorePaths` entry, so Renovate still reads the file and lists its
+  pins. A change to it moves only with a `just
   fixtures` run, by hand
 
 ## Where the shared parts live
@@ -439,10 +439,10 @@ branch: RED before the change, GREEN after.
   does, with `DHI_USERNAME` and `DHI_TOKEN` set
 - `just acceptance`, `just test`: the suite, under `ENGINE`, through
   `divbast-testcount`. One test:
-  `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test -run
-  TestDockerStop ./test/acceptance/`
-- `just lint`: every lint gate, `test/upstream`, ruff and ty over the
-  Python helpers, and, in `app-lint`,
+  `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go -C test test
+  -run TestDockerStop ./acceptance/`
+- `just lint`: every lint gate, both Go modules, `upstream`, ruff and ty
+  over the Python helpers, and, in `app-lint`,
   `.ci/bin/divbast-pins -C . -check`. Needs the network, and Docker
   logged in to dhi.io, for `docker build --check`
 - `just fixtures`: the media fixtures again, by hand
@@ -470,11 +470,25 @@ branch: RED before the change, GREEN after.
 - **Go is modern and idiomatic**, under ci's `go/golangci.yml`, on the
   standard library and `go.yaml.in/yaml/v4` alone, but for
   `github.com/BurntSushi/toml`, with which the tests read
-  `python/sources.toml` and `uv.lock`. A check inside a Containerfile
-  stage stays bash, under ShellCheck and shfmt; a Python helper is under
-  ruff and ty: `build/replace_libs.py` with its own unittest run in the
-  build, `python/pip_check.py` with `python/pipcheck_test.go`, and the
-  import test's script with its Go tests
+  `python/sources.toml` and `uv.lock`.
+- **Two Go modules.** The root module is the image's own code,
+  `cmd/divbast-ci-checkout` and `upstream`, and **never imports
+  divbast/ci**, so Renovate, whose clone has no `.ci`, can update it.
+  `test/go.mod` is the acceptance suite's: it replaces divbast/ci with
+  `../.ci` and the root module with `../`. `renovate.json` lists
+  `test/go.mod` in `ignorePaths` (the presets' list restated), and after
+  each Go update of the root module, and each move of ci's pin, runs
+  `go run ./cmd/divbast-ci-checkout` then `go -C test mod tidy`, which
+  brings the test module up to the root's versions. Code that imports
+  divbast/ci goes under `test/`; a test that needs no `.ci` and imports
+  a module the root must keep updated stays in the root module, as
+  `upstream` does for toml. divbast/ci's `go-lint`, `go-test` and
+  `acceptance` recipes run in `test/` themselves.
+- A check inside a Containerfile stage stays bash, under ShellCheck and
+  shfmt; a Python helper is under ruff and ty: `build/replace_libs.py`
+  with its own unittest run in the build, `python/pip_check.py` with
+  `python/pipcheck_test.go`, and the import test's script with its Go
+  tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is

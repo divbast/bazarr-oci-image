@@ -4,10 +4,12 @@
     "github>divbast/renovate-config",
     "github>divbast/renovate-config:app"
   ],
+  "description": "ignorePaths replaces the presets' list, since Renovate does not merge the option, so it is that list with test/go.mod added. test/go.mod replaces github.com/divbast/ci with ../.ci, the checkout just setup makes. Renovate's clone has no .ci, so Go cannot load the module there and Renovate leaves it alone. It follows the root module instead, as the gomod rule below says. test/acceptance/testdata/images.Dockerfile, the PostgreSQL image the suite runs, is still read, and Renovate moves it.",
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/__fixtures__/**", "**/.mise/locks/**", "**/.config/mise/locks/**", "test/go.mod"],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "ARG BAZARR_VERSION and the ARG BAZARR_COMMIT beneath it, captured together so one PR moves both, from Bazarr's GitHub releases, stable ones only: Bazarr publishes a beta nearly every day, and the image follows none of them. The digest is the commit the tag names, which the fetch stage checks out and asserts the tag still names. github-releases looks that commit up by the tag's own name, v1.6.2, so currentValueTemplate adds the v to the version Renovate compares, and autoReplaceStringTemplate takes it off again when it writes the ARG back; stripping the v with extractVersion instead would leave Renovate looking for a tag named 1.6.2, which does not exist, and it would drop the update. The versioning reads v1.6.2 as a release and v1.6.3-beta.2 as a pre-release. The new commit also moves test/upstream's reading of upstream's files. The two ARGs must stay adjacent and in this order.",
+      "description": "ARG BAZARR_VERSION and the ARG BAZARR_COMMIT beneath it, captured together so one PR moves both, from Bazarr's GitHub releases, stable ones only: Bazarr publishes a beta nearly every day, and the image follows none of them. The digest is the commit the tag names, which the fetch stage checks out and asserts the tag still names. github-releases looks that commit up by the tag's own name, v1.6.2, so currentValueTemplate adds the v to the version Renovate compares, and autoReplaceStringTemplate takes it off again when it writes the ARG back; stripping the v with extractVersion instead would leave Renovate looking for a tag named 1.6.2, which does not exist, and it would drop the update. The versioning reads v1.6.2 as a release and v1.6.3-beta.2 as a pre-release. The new commit also moves what the upstream package's test reads from GitHub. The two ARGs must stay adjacent and in this order.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG BAZARR_VERSION=(?<currentValue>\\S+)\\nARG BAZARR_COMMIT=(?<currentDigest>[0-9a-f]{40})"],
       "depNameTemplate": "morpheus65535/bazarr",
@@ -31,7 +33,7 @@
       "allowedVersions": "<19"
     },
     {
-      "description": "test/fixtures/Containerfile's image and package pins are the record of what made the committed fixtures, which nothing in CI builds. Renovate reads that file, as it reads every Containerfile, but proposes no update for it: its pins move only when `just fixtures` remakes the fixtures, by hand. This rule adds to divbast/renovate-config's rules, and leaves its ignorePaths as they are.",
+      "description": "test/fixtures/Containerfile's image and package pins are the record of what made the committed fixtures, which nothing in CI builds. Renovate reads that file, as it reads every Containerfile, but proposes no update for it: its pins move only when `just fixtures` remakes the fixtures, by hand. It is a rule, not an entry in ignorePaths, so Renovate still reads the file and lists its pins.",
       "matchFileNames": ["test/fixtures/**"],
       "enabled": false
     },
@@ -60,7 +62,7 @@
       }
     },
     {
-      "description": "Bazarr's stable release supports Python up to 3.13 (bazarr.py), so the Python images stay on 3.13 and take each 3.13 release. It is a regular expression, not a range such as <3.14: Renovate's docker versioning reads no ranges, so Renovate reads one by npm's rules, where a tag such as 3.13.18-debian13 is a pre-release, and a range takes no pre-release, so <3.14 held back every Python image. The constraint is the Python the pull request installs for divbast-pins, whose uv lock needs one that pyproject.toml's requires-python admits; without it, Renovate installs the newest Python, and uv downloads a 3.13 of its own. Lift both when a stable Bazarr raises that limit; test/upstream checks it.",
+      "description": "Bazarr's stable release supports Python up to 3.13 (bazarr.py), so the Python images stay on 3.13 and take each 3.13 release. It is a regular expression, not a range such as <3.14: Renovate's docker versioning reads no ranges, so Renovate reads one by npm's rules, where a tag such as 3.13.18-debian13 is a pre-release, and a range takes no pre-release, so <3.14 held back every Python image. The constraint is the Python the pull request installs for divbast-pins, whose uv lock needs one that pyproject.toml's requires-python admits; without it, Renovate installs the newest Python, and uv downloads a 3.13 of its own. Lift both when a stable Bazarr raises that limit; the upstream package checks it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["dhi.io/python"],
       "allowedVersions": "/^3\\.13\\./",
@@ -80,7 +82,7 @@
       "allowedVersions": "/^3\\.13\\./"
     },
     {
-      "description": "Bazarr builds its frontend on the Node major its frontend/.nvmrc names, 24 at v1.6.3, so the frontend stage's Node image stays on that major and takes each release of it. Move this with .nvmrc, when a stable Bazarr changes it; test/upstream checks the two agree.",
+      "description": "Bazarr builds its frontend on the Node major its frontend/.nvmrc names, 24 at v1.6.3, so the frontend stage's Node image stays on that major and takes each release of it. Move this with .nvmrc, when a stable Bazarr changes it; the upstream package checks the two agree.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["dhi.io/node"],
       "allowedVersions": "/^24\\./"
@@ -100,15 +102,26 @@
       }
     },
     {
-      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The Python is a 3.13, which pyproject.toml's requires-python admits, as for Bazarr's releases above.",
+      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The test module builds on ci's harness from .ci, so a new release of ci can need modules of its own there, or newer ones: go -C test mod tidy, last, adds them to test/go.mod and test/go.sum, which ci's Renovate allows too. The Python is a 3.13, which pyproject.toml's requires-python admits, as for Bazarr's releases above.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["divbast/ci"],
       "constraints": { "python": "==3.13.*" },
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
-        "fileFilters": ["pyproject.toml", "uv.lock", "ty.toml", "ruff.toml"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C ..", "go -C test mod tidy"],
+        "fileFilters": ["pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "test/go.mod", "test/go.sum"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
+      }
+    },
+    {
+      "description": "The test module follows the root module: after a Go update of the root module, which the presets' gomodTidy leaves tidy, go run ./cmd/divbast-ci-checkout puts divbast/ci into .ci, which the test module replaces divbast/ci with, then go -C test mod tidy raises each module both modules require to the root's version, as the test module reads the root's go.mod through its replace of ../, and adds or drops what that changes, so just lint's go mod tidy -diff passes in both modules. ci's Renovate allows both, the pull request commits test/go.mod and test/go.sum with the update, and the tasks run once for a branch however many updates it holds.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["go.mod"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C test mod tidy"],
+        "fileFilters": ["test/go.mod", "test/go.sum"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
       }
     }
   ]

@@ -586,12 +586,12 @@ Two images move to a new minor or major by hand:
   supports; Bazarr warns at its start on a newer one. Renovate takes each
   3.13 release and no newer one. When a stable Bazarr supports a newer
   Python, change the Python rule in `renovate.json`, and Renovate then
-  proposes that Python. `test/upstream` reads the limit from Bazarr's
+  proposes that Python. `upstream` reads the limit from Bazarr's
   `bazarr.py` at the pinned commit, and fails when the image's Python is
   newer.
 - **Node stays on the major Bazarr's `frontend/.nvmrc` names**, 24 now.
   Renovate takes each release of that major. When a stable Bazarr moves
-  `.nvmrc`, its pull request fails `test/upstream`, which reads that file
+  `.nvmrc`, its pull request fails `upstream`, which reads that file
   at the new commit; change the Node rule in `renovate.json` to the new
   major, and Renovate then proposes it.
 
@@ -620,10 +620,16 @@ gh variable set BAZARR_AUTOMERGE --body disabled
   login.
 - `just acceptance` runs the acceptance suite against that image, and
   `just test` builds, then runs it. One test alone:
-  `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go test -run
-  TestDockerStop ./test/acceptance/`.
-- `just lint` runs every lint gate: the Go code and its tests,
-  `test/upstream` among them, ruff and ty over the Python helpers,
+  `ENGINE=docker IMAGE=localhost/bazarr:dev mise exec -- go -C test test
+  -run TestDockerStop ./acceptance/`.
+- The Go code is two modules. The root module is the image's own code
+  and `upstream`, and needs nothing from divbast/ci, so Renovate updates
+  it in a clone that has no `.ci`. `test` is the acceptance suite, which
+  imports divbast/ci's harness from `.ci` and the root module from `..`.
+  After each Go update of the root module, Renovate runs
+  `go -C test mod tidy`, which brings `test` up to the root's versions.
+- `just lint` runs every lint gate: the Go code of both modules and its
+  tests, `upstream` among them, ruff and ty over the Python helpers,
   hadolint and `docker build --check`, REUSE, the workflows, and
   divbast/ci's `divbast-pins -check`. It needs the network, and a
   running Docker daemon logged in to dhi.io.

@@ -27,12 +27,12 @@ import (
 )
 
 // containerfile is the Containerfile, from this package's directory.
-const containerfile = "../../Containerfile"
+const containerfile = "../Containerfile"
 
 // sourcesTOML is what divbast/ci's divbast-pins resolves the image's
 // Python packages from, whose extra names psycopg2 for upstream's
 // psycopg2-binary.
-const sourcesTOML = "../../python/sources.toml"
+const sourcesTOML = "../python/sources.toml"
 
 // fetchWithin bounds one file's download, retries included.
 const fetchWithin = 2 * time.Minute
