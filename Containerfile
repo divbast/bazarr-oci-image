@@ -276,7 +276,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.24.0-debian13-dev@sha256:a749980afe5ae5cce536521afb2a0ccf7008fee75a3f2741d8d3c5c635327607 AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:86653876ce08bb6f8eddffe49e7aff005d9802c04b2f2b0474abf3ee7d1e97c8 AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
@@ -602,7 +602,7 @@ EOF
 # HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
 # which go.sum holds to its hash. It carries Bazarr's version, and the
 # venv's interpreter as the deps stage found it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:48504312bb05d6026ef71648a946c082388a41fbc4a492627394f77b5c9193f8 AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:77ec03a51bbf0b91b84ed3ded42b5baa3ce6943443db173c102217c4c84387cf AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # go.mod's replace names ./.ci, which the build context leaves out: the
