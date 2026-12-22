@@ -8,7 +8,7 @@
       "arm64": [
         {"package": "libharfbuzz-dev=10.2.0-1+deb13u1+dhi2", "sha256": "1869b437c12d1d55d67b6cbcb71de36715384d617218691a6184992e865e3464"}
       ],
-      "inputs": "sha256:8203db23fee3d9836a8b930a0e8021a5bf8fae8aedbce0cf9039c079736b1aa4"
+      "inputs": "sha256:17148b55189bc1524ec88f587465984f856d6a3d57daad0e4f4fefbce9bb6883"
     },
     "runtimelibs": {
       "amd64": [
@@ -105,7 +105,7 @@
         {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi3", "sha256": "3a10f6f615f5c8551110312597a34c93d50f1f1783c5c764a6113b60377fcf9e"},
         {"package": "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "7ef82c33831bd4e0dcad308102740095874bcf158f8b237ec533fb33d9a527fc"}
       ],
-      "inputs": "sha256:1d3f5c3dea42ba23665da390973e1efc7779d015154368d6398b189dcc328ece"
+      "inputs": "sha256:ff5aeda448275d155ed36b0e1ede87a814f3ebae25cda59d18e34f81ebcffc64"
     },
     "toolchain": {
       "amd64": [
@@ -147,7 +147,7 @@
         {"package": "libcom-err2=1.47.2-3+deb13u0+dhi1", "sha256": "a67bb1ff02d5a1d98d5968953dd1a52fe27caa2a1f6eb8f44833ff01c010b217"},
         {"package": "libctf-nobfd0=2.44-3+deb13u0+dhi10", "sha256": "674330c92b78d677717c8a81c69dd4f28eb66e9042dcf94f65b4aeac48bbfc28"},
         {"package": "libctf0=2.44-3+deb13u0+dhi10", "sha256": "28cc92e20cddf7d4d7241aac14bd919c4ba479dc2b639611f6b8f3b92d237086"},
-        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi4", "sha256": "e6d1798d6abfa7206165b071ea670382f0db63228e826d38fb83ba2f678e7688"},
+        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi5", "sha256": "23d4b0f548d6e273e1314d9083b096f11f8dab6efe4c918bcb6ddba32bb3f888"},
         {"package": "libdav1d-dev=1.5.1-1+deb13u0+dhi0", "sha256": "47ab95e183b2e3fee1626e9297bf4ed20797e9d96b15ca87d4f3d5257770d9b8"},
         {"package": "libdav1d7=1.5.1-1+deb13u0+dhi0", "sha256": "6c50e695da1db857c2552ba2bedb6abce7c9699b9f42058775077c453b82f78f"},
         {"package": "libdeflate-dev=1.23-2+deb13u0+dhi0", "sha256": "ff2a0dcb336130344c4486bc9a69e60311af16c0833c2508e2d65a6126e20b4b"},
@@ -286,7 +286,7 @@
         {"package": "libcom-err2=1.47.2-3+deb13u0+dhi1", "sha256": "5c3fb48937951489790a54e0041da70fabd890fdfc0da97839c0b1314ce4a42b"},
         {"package": "libctf-nobfd0=2.44-3+deb13u0+dhi10", "sha256": "75fcf8602472f0d0db0f4be79a7a41252c51df74797c42d6ad6302e9df1418b9"},
         {"package": "libctf0=2.44-3+deb13u0+dhi10", "sha256": "ddf32d2ee658f302174c80affd8346fd3e5d88ecfdcaf68a7ffcc90ef3762e59"},
-        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi4", "sha256": "a4dba58b0ab00de99cc19d027255022a6f7623e7ccc24574d6f99892b6e34b2b"},
+        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi5", "sha256": "353c649ff315d1ae63fccb1c4ff3d4fa052dfb7ed9a0ed30756978ab694b7c02"},
         {"package": "libdav1d-dev=1.5.1-1+deb13u0+dhi0", "sha256": "c86ddeee2cf4d2339bfc4fcc9485eb329936f4ee8be226bdccc782b0f840b2d2"},
         {"package": "libdav1d7=1.5.1-1+deb13u0+dhi0", "sha256": "5a548a0fe15da5a6d49716bfc705cae2bee8c75dacee665a45fb76075384c49c"},
         {"package": "libdeflate-dev=1.23-2+deb13u0+dhi0", "sha256": "ede1889bfcd8eb683c0daf61eb8e533fd3479b822d0c3ed611c7ac4fa662352e"},
@@ -385,7 +385,7 @@
         {"package": "rustc=1.100.1-3", "sha256": "8802e61aa0d50dfcfac8d0f10840a96015a95a73a1f7392ebb8f4fe9e3ddea0c"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "e63e4f6a6c73fb6727b0d25adc25626bd0c29fac3656361b892b815f329d1940"}
       ],
-      "inputs": "sha256:810366457f57e1c6d0015f68f3bbdbf38a905edf03cb2c752118fcccc0850a07"
+      "inputs": "sha256:798c2905bf1c78a8f09da987923ca0ac859280d7d3cffd256c2182aaff936095"
     }
   }
 }

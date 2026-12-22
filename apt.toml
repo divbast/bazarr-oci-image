@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261221000000"
+date = "20261222000000"
 
 # DHI's libharfbuzz-dev cannot be installed: it depends on GObject
 # introspection packages DHI does not build. Pillow needs only its C
@@ -24,8 +24,8 @@ date = "20261221000000"
 # No Depends are resolved, so the stage's own image serves as the status.
 [[stage]]
 name = "harfbuzz"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
-status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
+status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
 kind = "download"
 nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 
@@ -39,7 +39,7 @@ nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 # goes back to an older one. Renovate moves each pair in one pull request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -51,7 +51,7 @@ packages = [
   "gpg-agent=2.4.7-21+deb13u1+dhi5",
   "gzip=1.13-1+deb13u1+dhi2",
   "libavif-dev=1.2.1-1.2+deb13u0+dhi0",
-  "libcurl4t64=8.14.1-2+deb13u7+dhi4",
+  "libcurl4t64=8.14.1-2+deb13u7+dhi5",
   "libffi-dev=3.4.8-2+deb13u0+dhi2",
   "libfreetype-dev=2.13.3+dfsg-1+deb13u2+dhi0",
   "libfribidi-dev=1.0.16-1+deb13u0+dhi0",
@@ -80,8 +80,8 @@ packages = [
 # extensions link, and what each of those depends on.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:18f6171c15cd8c20ee977114a210b65d699485d62f5b63961a96b8f8f44bd647"
-status_image = "dhi.io/python:3.13.18-debian13@sha256:dd7871e56817ec948b89d0edaaf07baefa25dfa81d234552dc59f8b49dec9151"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:606e3c2095d6417f26950e0a49018cec55506c822215f90db5bfae126e81ae55"
+status_image = "dhi.io/python:3.13.18-debian13@sha256:07db06c0349a9a7fc17d10604d3fe63f8f2cc3e8ea8fa16e1d1d6dd78d5f9d88"
 kind = "download"
 packages = [
   "libabsl20240722=20240722.0-4+deb13u0+dhi0",
