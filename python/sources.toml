@@ -21,7 +21,7 @@ requirements = [
 # psycopg2 stands for upstream's postgres-requirements.txt, which asks for
 # psycopg2-binary>=2.9.5: psycopg2-binary carries its own libpq and
 # OpenSSL, so the image builds psycopg2, the same module, from source
-# against DHI's libpq. test/upstream checks that file still says so.
+# against DHI's libpq. upstream/ checks that file still says so.
 extra = [
     { requirement = "psycopg2>=2.9.5", reason = "PostgreSQL support the image enables" },
 ]
