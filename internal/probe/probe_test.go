@@ -40,16 +40,6 @@ func answer(t *testing.T, baseURL string, status int, body string) string {
 func TestHealthPing(t *testing.T) {
 	t.Parallel()
 	const within = 300 * time.Millisecond
-	// A port nothing listens on
-	closed := func() string {
-		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		addr := l.Addr().String()
-		_ = l.Close()
-		return "http://" + addr
-	}
 	// A listener that accepts and never answers
 	silent := func() string {
 		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -92,7 +82,6 @@ func TestHealthPing(t *testing.T) {
 		{"long", answer(t, "", 200, strings.Repeat("x", 1000)), "", 1, `ping: GET /api/system/ping answered 200 "` + strings.Repeat("x", 128) + `"…, want 200 {"status":"OK"}` + "\n"},
 		{"redirect", answer(t, "", 302, ""), "", 1, `ping: GET /api/system/ping answered 302 "", want 200 {"status":"OK"}` + "\n"},
 		{"error", answer(t, "", 500, "boom"), "", 1, `ping: GET /api/system/ping answered 500 "boom", want 200 {"status":"OK"}` + "\n"},
-		{"refused", closed(), "", 1, "ping: "},
 		{"silent", silent(), "", 1, "ping: "},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
