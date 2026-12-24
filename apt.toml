@@ -43,7 +43,7 @@ image = "dhi.io/python:3.13.18-debian13-dev@sha256:9dc7b0ec94ae2c1ff7565ba3a483e
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
-  "cargo=1.100.1-3",
+  "cargo=1.101.0-0",
   "g++=4:14.2.0-1+deb13u0+dhi0",
   "gcc=4:14.2.0-1+deb13u0+dhi0",
   "git=1:2.47.3-0+deb13u1+dhi4",
@@ -70,7 +70,7 @@ packages = [
   "make=4.4.1-2+deb13u0+dhi1",
   "pkgconf=1.8.1-4+deb13u0+dhi1",
   "postgresql-client-18=18.7-4+dhi",
-  "rustc=1.100.1-3",
+  "rustc=1.101.0-0",
   "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0",
 ]
 
