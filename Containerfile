@@ -276,7 +276,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.24.0-debian13-dev@sha256:c6bba161984656c70d0e436ac398f5edbcf950b7a23b6636bf99453bd28062be AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:0706c1a0f58ac8c187878904b10df0f2df06b066a997e97759da7130c334212e AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
