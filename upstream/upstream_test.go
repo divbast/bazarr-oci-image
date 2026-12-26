@@ -15,12 +15,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -34,8 +36,8 @@ const containerfile = "../Containerfile"
 // psycopg2-binary.
 const sourcesTOML = "../python/sources.toml"
 
-// fetchWithin bounds one file's download, retries included.
-const fetchWithin = 2 * time.Minute
+// tryWithin bounds each try at a file.
+const tryWithin = 20 * time.Second
 
 var (
 	commitARG  = regexp.MustCompile(`(?m)^ARG BAZARR_COMMIT=([0-9a-f]{40})$`)
@@ -71,63 +73,137 @@ func capture(t *testing.T, re *regexp.Regexp, source, text, what string) string 
 }
 
 // upstreamFile returns path as Bazarr has it at the commit the Containerfile
-// pins, from GitHub's raw file service, with three tries.
+// pins.
 func upstreamFile(t *testing.T, path string) string {
 	t.Helper()
 
 	commit := capture(t, commitARG, "the Containerfile", read(t), "ARG BAZARR_COMMIT")
-	url := "https://raw.githubusercontent.com/morpheus65535/bazarr/" + commit + "/" + path
 
-	ctx, cancel := context.WithTimeout(t.Context(), fetchWithin)
-	defer cancel()
-
-	var last error
-
-	for try := range 3 {
-		if try > 0 {
-			select {
-			case <-ctx.Done():
-				t.Fatalf("%s: %v", url, ctx.Err())
-			case <-time.After(time.Duration(try) * 5 * time.Second):
-			}
-		}
-
-		body, err := get(ctx, url)
-		if err == nil {
-			return body
-		}
-
-		last = err
+	body, err := fetch(t.Context(), http.DefaultClient, commit, path, os.Getenv("GITHUB_TOKEN"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	t.Fatalf("%s: %v", url, last)
-
-	return ""
+	return body
 }
 
-// get downloads url, and fails on any status but 200.
-func get(ctx context.Context, url string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return "", err
+// fetch returns path as Bazarr has it at commit, from GitHub's raw file
+// service, with three tries, and when each finds no answer, a 429 or a
+// 5xx, from GitHub's API, which serves the same file, with token. Any
+// other failure is final.
+func fetch(ctx context.Context, client *http.Client, commit, path, token string) (string, error) {
+	var raw error
+
+	for try := range 3 {
+		time.Sleep(time.Duration(try) * 5 * time.Second)
+
+		body, again, err := get(ctx, client, "https://raw.githubusercontent.com/morpheus65535/bazarr/"+commit+"/"+path, nil)
+		if !again {
+			return body, err
+		}
+
+		raw = err
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	if token == "" {
+		return "", fmt.Errorf("%w; and GitHub's API was not asked for it, since GITHUB_TOKEN is not set", raw)
+	}
+
+	body, _, err := get(ctx, client, "https://api.github.com/repos/morpheus65535/bazarr/contents/"+path+"?ref="+commit, http.Header{
+		"Accept": {"application/vnd.github.raw+json"}, "Authorization": {"Bearer " + token},
+	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w; and %w", raw, err)
+	}
+
+	return body, nil
+}
+
+// get downloads url, asked with header, and fails on any status but 200.
+// again says whether trying again could fix the failure.
+func get(ctx context.Context, client *http.Client, url string, header http.Header) (body string, again bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, tryWithin)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return "", false, err
+	}
+
+	if header != nil {
+		req.Header = header
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", true, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("status %s", resp.Status)
+		again = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+
+		return "", again, fmt.Errorf("%s: status %s", url, resp.Status)
 	}
 
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", err
+		return "", true, fmt.Errorf("%s: %w", url, err)
 	}
 
-	return string(b), nil
+	return string(b), false, nil
+}
+
+// roundTrip is an http.RoundTripper that answers in memory, so that no
+// wait of a test's is a real one.
+type roundTrip func(*http.Request) *http.Response
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+// TestFetchFromAPI has the raw file service fail: the API is asked once
+// every try failed, never after a 404.
+func TestFetchFromAPI(t *testing.T) {
+	t.Parallel()
+
+	const raw, api = "raw.githubusercontent.com", "api.github.com"
+
+	for _, tt := range []struct {
+		name      string
+		status    int
+		wantAsked []string
+		want      string
+	}{
+		{"unavailable", http.StatusServiceUnavailable, []string{raw, raw, raw, api}, "the file"},
+		{"not-found", http.StatusNotFound, []string{raw}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var asked []string
+
+				client := &http.Client{Transport: roundTrip(func(r *http.Request) *http.Response {
+					asked = append(asked, r.URL.Host)
+
+					answer := httptest.NewRecorder()
+					if r.URL.Host == raw {
+						answer.WriteHeader(tt.status)
+					} else if r.URL.RequestURI() != "/repos/morpheus65535/bazarr/contents/bazarr.py?ref=c0mmit" ||
+						r.Header.Get("Authorization") != "Bearer t0ken" || r.Header.Get("Accept") != "application/vnd.github.raw+json" {
+						t.Errorf("asked the API for %s, without the token or the raw type", r.URL)
+					}
+
+					_, _ = answer.WriteString("the file")
+
+					return answer.Result()
+				})}
+
+				got, err := fetch(t.Context(), client, "c0mmit", "bazarr.py", "t0ken")
+				if got != tt.want || (err == nil) != (tt.want != "") || !slices.Equal(asked, tt.wantAsked) {
+					t.Errorf("fetch() = %q, %v, having asked %q; want %q, having asked %q", got, err, asked, tt.want, tt.wantAsked)
+				}
+			})
+		})
+	}
 }
 
 // TestNvmrcMajor checks the frontend stage's Node image is on the major
