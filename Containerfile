@@ -19,7 +19,7 @@ ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:16bb47eca927b3b906efa310a874290382af7be42cb7f88b915241b1ac71f41c
+ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:83a2e171aefd52789de44825466deb17995bd0be4aaf98cafdf3189a3b8a9e6d
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -28,7 +28,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # headers and the libharfbuzz.so link name, so this stage downloads that
 # .deb alone, at the build and sha256 apt.lock.json locks, and keeps those
 # two, which the toolchain takes beside the libharfbuzz0b they link.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4 AS harfbuzz
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc AS harfbuzz
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -54,7 +54,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
 # and libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
 # FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
 # Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4 AS toolchain
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -276,7 +276,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.24.0-debian13-dev@sha256:0eaf153025eaeeaecbc3ac39be719473478216764ec24a555b1853ce6e3bb12f AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:07203d54787e01e9c90a5a3bcc03223abfce61c777745ffa85aeb3b493988083 AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
@@ -602,7 +602,7 @@ EOF
 # HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
 # which go.sum holds to its hash. It carries Bazarr's version, and the
 # venv's interpreter as the deps stage found it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:749cdb355631e632ae7b5eb1fb884a61351a6eec43528bfd742858c9cda1535d AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6b1a8d6430a6e702d88c6f5b14a4a075e42238424c9deed02e7ac349614f2761 AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # The root module needs nothing from divbast/ci: the acceptance suite,

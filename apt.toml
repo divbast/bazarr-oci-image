@@ -24,8 +24,8 @@ date = "20261229000000"
 # No Depends are resolved, so the stage's own image serves as the status.
 [[stage]]
 name = "harfbuzz"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4"
-status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc"
+status_image = "dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc"
 kind = "download"
 nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 
@@ -39,7 +39,7 @@ nodeps = ["libharfbuzz-dev=10.2.0-1+deb13u1+dhi2"]
 # goes back to an older one. Renovate moves each pair in one pull request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi11",
@@ -80,8 +80,8 @@ packages = [
 # extensions link, and what each of those depends on.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.13.18-debian13-dev@sha256:aef1d0048b9ea1e2a3ae9a8839afa816f2f0a2a38a9086fe7393ce60377165d4"
-status_image = "dhi.io/python:3.13.18-debian13@sha256:16bb47eca927b3b906efa310a874290382af7be42cb7f88b915241b1ac71f41c"
+image = "dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc"
+status_image = "dhi.io/python:3.13.18-debian13@sha256:83a2e171aefd52789de44825466deb17995bd0be4aaf98cafdf3189a3b8a9e6d"
 kind = "download"
 packages = [
   "libabsl20240722=20240722.0-4+deb13u0+dhi0",
