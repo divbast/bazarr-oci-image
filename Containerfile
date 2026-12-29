@@ -528,9 +528,9 @@ FROM toolchain AS sbom
 ARG BAZARR_VERSION
 ARG BAZARR_COMMIT
 COPY build/patches/main-wait.patch build/patches/stop-jobs.patch build/patches/knowit-version.patch build/patches/config-hostname.patch /tmp/patches/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:98a9a15905802e0d40d0417fc4cafbe1efb772410759cc1d07cf0360c8170205 /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:ceefbbefc0e64a48b606e1c89a05fc41bb20e477ffd0f4834e16fc5c7721fc94 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:1614af4906126351ec6e9db48823c71ccf3dcbb9b3ab8fd13024b42f9913cf79 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:98b9af60f5e1c04631a05a67f07c065b364c79dad9a692a0b28684a16b0b309a /records/sbom.cdx.json /tmp/sbom/unrar.cdx.json
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:4ad64b1acc081e0751e65f05bb064c2a6c00fd74f1db746d88d4f54c0c616516 /records/sbom.cdx.json /tmp/sbom/ffmpeg.cdx.json
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:8557abac6ac27220da33cfe2d1390530204d5527d3eac7d2a09eebfaf000c1a1 /records/sbom.cdx.json /tmp/sbom/mediainfo.cdx.json
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN install -d /out \
     && python3 - >/out/sbom.cdx.json <<'EOF'
@@ -654,13 +654,13 @@ COPY --from=probe /out/divbast-bazarr /usr/local/bin/divbast-bazarr
 # unrar, FFmpeg and MediaInfo from divbast/native-tools, with the licence
 # notices each carrier ships. MediaInfo's library is for Python's ctypes:
 # Bazarr's knowit loads it from /usr/local/mediainfo/lib.
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:98a9a15905802e0d40d0417fc4cafbe1efb772410759cc1d07cf0360c8170205 --chmod=0755 /unrar /usr/local/bin/unrar
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:ceefbbefc0e64a48b606e1c89a05fc41bb20e477ffd0f4834e16fc5c7721fc94 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:1614af4906126351ec6e9db48823c71ccf3dcbb9b3ab8fd13024b42f9913cf79 --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:1614af4906126351ec6e9db48823c71ccf3dcbb9b3ab8fd13024b42f9913cf79 /lib/ /usr/local/mediainfo/lib/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:98a9a15905802e0d40d0417fc4cafbe1efb772410759cc1d07cf0360c8170205 /doc/unrar /usr/local/share/doc/unrar
-COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:ceefbbefc0e64a48b606e1c89a05fc41bb20e477ffd0f4834e16fc5c7721fc94 /doc/ffmpeg /usr/local/share/doc/ffmpeg
-COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:1614af4906126351ec6e9db48823c71ccf3dcbb9b3ab8fd13024b42f9913cf79 /doc/mediainfo /usr/local/share/doc/mediainfo
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:98b9af60f5e1c04631a05a67f07c065b364c79dad9a692a0b28684a16b0b309a --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:4ad64b1acc081e0751e65f05bb064c2a6c00fd74f1db746d88d4f54c0c616516 --chmod=0755 /bin/ffmpeg /bin/ffprobe /usr/local/bin/
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:8557abac6ac27220da33cfe2d1390530204d5527d3eac7d2a09eebfaf000c1a1 --chmod=0755 /bin/mediainfo /usr/local/bin/mediainfo
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:8557abac6ac27220da33cfe2d1390530204d5527d3eac7d2a09eebfaf000c1a1 /lib/ /usr/local/mediainfo/lib/
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:98b9af60f5e1c04631a05a67f07c065b364c79dad9a692a0b28684a16b0b309a /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/ffmpeg:bazarr@sha256:4ad64b1acc081e0751e65f05bb064c2a6c00fd74f1db746d88d4f54c0c616516 /doc/ffmpeg /usr/local/share/doc/ffmpeg
+COPY --from=ghcr.io/divbast/mediainfo:latest@sha256:8557abac6ac27220da33cfe2d1390530204d5527d3eac7d2a09eebfaf000c1a1 /doc/mediainfo /usr/local/share/doc/mediainfo
 COPY --from=sbom /out/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
 # Bazarr's directory, empty and uid 65532's, and not a VOLUME: a new named
 # volume mounted here takes its owner from it, so Bazarr can write to it.
