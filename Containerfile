@@ -19,7 +19,7 @@ ARG BAZARR_COMMIT=63233e50926eee5386efdf1e179bc594b4214727
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:83a2e171aefd52789de44825466deb17995bd0be4aaf98cafdf3189a3b8a9e6d
+ARG RUNTIME_IMAGE=dhi.io/python:3.13.18-debian13@sha256:a5258c8a8fc075df7e0d6439c1142ef6dd48d0cb0e4095c8cfe4ce0868db8029
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -276,7 +276,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.24.0-debian13-dev@sha256:05355ee791c9ba7fd5839d7edb152a637321ce66e2b6d0899717c5ed8e7063bc AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:a2a862e09c1ca798a778cc08be2c80bf780badf74c85597bba18a38dc7191aec AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
