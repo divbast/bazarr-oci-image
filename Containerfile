@@ -687,7 +687,8 @@ ENV PATH=/app/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 # them: this repository's and Bazarr's, GPL-3.0-only; the three tool
 # carriers' SBOM components (unrar, FFmpeg, MediaInfo, MediaInfoLib,
 # ZenLib, tinyxml2, int128, jni, tfsxml); and the metadata of each Python
-# package, the venv's and Bazarr's libs/. A component or package whose
+# package, the venv's and Bazarr's libs/; and divbast/ci's supervise,
+# BSD-2-Clause, built into divbast-bazarr. A component or package whose
 # entry names no SPDX licence is left out. The SBOM label is what ci's scan
 # reads. Which file carries which licence is in each package's dist-info,
 # and in /usr/local/share/doc for the tools.

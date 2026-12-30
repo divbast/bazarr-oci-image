@@ -376,7 +376,12 @@ main, and a PR that fails in the queue is marked red until its next commit:
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
   copy of ci's, which `go-lint` checks;
 - divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
-  the generated files follow a new divbast-pins in the same PR
+  the generated files follow a new divbast-pins in the same PR, and
+  `go mod tidy` and `go -C test mod tidy`, so the root module follows
+  ci's `supervise` and the test module ci's harness;
+- the root `go.mod`, its modules and its `go` line. That PR runs
+  `go run ./cmd/divbast-ci-checkout`, then `go mod tidy` and
+  `go -C test mod tidy`; a major runs none of them, and a person makes it.
 
 A PR above that runs divbast-pins runs `go run ./cmd/divbast-ci-checkout`
 and then `go -C .ci run ./cmd/divbast-pins -C ..`, which ci's
@@ -499,5 +504,5 @@ branch: RED before the change, GREEN after.
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is
   **GPL-3.0-only**; the image's licences label lists what it ships:
-  Bazarr's, every Python package's that names an SPDX licence, and the
-  carriers' components'
+  Bazarr's, every Python package's that names an SPDX licence, the
+  carriers' components' and divbast/ci's `supervise`, BSD-2-Clause

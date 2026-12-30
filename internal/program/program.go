@@ -28,7 +28,7 @@ import (
 
 // StopBound is how long Bazarr has to end after the SIGINT before Run
 // kills its process group: 1 s under the engine's default stop timeout of
-// 10 s, since the engine's own SIGKILL would leave Run nothing to say.
+// 10 s.
 // The launcher looks for the child's stop file every 5 s, so a stop takes
 // up to 5 s on top of the child's own shutdown, which is well under a
 // second, and stop-jobs.patch's wait for running jobs, 2 s at most:
@@ -40,10 +40,11 @@ const StopBound = 9 * time.Second
 const interruptCode = 256 - 100
 
 // Run runs argv, Bazarr's launcher, with env until it ends, as
-// supervise.Run does, and never starts it again. A stop it began that the
-// launcher ends with 0 or with Bazarr's interrupt code returns 0; past
-// StopBound it kills the launcher's process group, and returns 137 and an
-// error saying so.
+// supervise.Run does. A stop it began that the launcher ends with 0 or
+// with Bazarr's interrupt code returns 0; past StopBound it kills the
+// launcher's process group. Once the launcher has ended it kills what is
+// left of the group too: a process left behind would otherwise outlive the
+// launcher, until PID 1's end takes the container down.
 func Run(ctx context.Context, argv, env []string) (int, error) {
 	return supervise.Run(ctx, &supervise.Program{
 		Name:       "bazarr",
