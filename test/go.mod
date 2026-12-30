@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-// The acceptance suite: the code that imports divbast/ci, in a module of
-// its own, so that the root module, the image's own Go code, needs no
-// checkout of ci to build or update.
+// The acceptance suite, which imports divbast/ci's harness and contract
+// suite, in a module of its own, so that the root module, the image's own
+// Go code, takes only the package supervise from divbast/ci.
 module github.com/divbast/bazarr-oci-image/test
 
 go 1.27.4
@@ -15,7 +15,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0
 )
 
-// The root module, whose supervise package names the stop bound the suite
+// The root module, whose program package names the stop bound the suite
 // holds PID 1 to. go mod tidy reads its go.mod through this, so it raises
 // each module both require to at least the root's version
 replace github.com/divbast/bazarr-oci-image => ../

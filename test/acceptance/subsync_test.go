@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/divbast/bazarr-oci-image/internal/supervise"
+	"github.com/divbast/bazarr-oci-image/internal/program"
 	"github.com/divbast/ci/harness"
 )
 
@@ -400,7 +400,7 @@ func (l *library) queueSyncs() string {
 // while it syncs, stopsDuringSync times over, on one /config: each time
 // syncsQueued syncs are queued (see queueSyncs), and the stop comes once
 // one runs and more wait. Each time PID 1 exits 0 within
-// supervise.StopBound, Bazarr's database is closed cleanly, its
+// program.StopBound, Bazarr's database is closed cleanly, its
 // write-ahead log gone or empty, and the next start is healthy. Before
 // build/patches/stop-jobs.patch, Bazarr closed its database under the
 // running sync, and its child could crash in SQLite: the container exited
@@ -419,7 +419,7 @@ func TestStopDuringSync(t *testing.T) {
 		slowest = max(slowest, took)
 		tb.Logf("stop %d came while Bazarr's syncs were %s", i, seen)
 		harness.Equal(checks, fmt.Sprintf("stop %d: the container exits 0", i), 0, code)
-		checks.True(fmt.Sprintf("stop %d: PID 1 exits within %s of the stop", i, supervise.StopBound), took < supervise.StopBound, took.String())
+		checks.True(fmt.Sprintf("stop %d: PID 1 exits within %s of the stop", i, program.StopBound), took < program.StopBound, took.String())
 		wal := walLeft(tb, e, image, l.config)
 		checks.True(fmt.Sprintf("stop %d: Bazarr's write-ahead log is gone or empty", i), wal == "absent" || wal == "0", wal+" bytes")
 		if tb.Failed() {

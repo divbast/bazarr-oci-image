@@ -55,7 +55,7 @@ import (
 
 	"github.com/divbast/bazarr-oci-image/internal/bazarrconfig"
 	"github.com/divbast/bazarr-oci-image/internal/probe"
-	"github.com/divbast/bazarr-oci-image/internal/supervise"
+	"github.com/divbast/bazarr-oci-image/internal/program"
 )
 
 // version is set at build time, with -ldflags "-X main.version=…": the
@@ -107,7 +107,7 @@ func main() {
 	}
 	switch cmd, args := os.Args[1], os.Args[2:]; {
 	case cmd == "serve":
-		os.Exit(serve(context.Background(), python, configDir, args, os.Environ(), supervise.Run, os.Stderr))
+		os.Exit(serve(context.Background(), python, configDir, args, os.Environ(), program.Run, os.Stderr))
 	case cmd == "health" && len(args) == 0:
 		os.Exit(health(context.Background(), configDir, os.Stderr))
 	case cmd == "version" && len(args) == 0:
@@ -122,7 +122,7 @@ func usage() {
 	os.Exit(2)
 }
 
-// runFunc runs Bazarr until it ends, as supervise.Run does.
+// runFunc runs Bazarr until it ends, as program.Run does.
 type runFunc func(ctx context.Context, argv, env []string) (int, error)
 
 // serve prepares dir for Bazarr and runs Bazarr's launcher with py and
