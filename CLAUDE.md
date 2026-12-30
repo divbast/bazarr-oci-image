@@ -376,7 +376,12 @@ main, and a PR that fails in the queue is marked red until its next commit:
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
   copy of ci's, which `go-lint` checks;
 - divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
-  the generated files follow a new divbast-pins in the same PR
+  the generated files follow a new divbast-pins in the same PR, and
+  `go mod tidy` and `go -C test mod tidy`, so the root module follows
+  ci's `supervise` and the test module ci's harness;
+- the root `go.mod`, its modules and its `go` line. That PR runs
+  `go run ./cmd/divbast-ci-checkout`, then `go mod tidy` and
+  `go -C test mod tidy`; a major runs none of them, and a person makes it.
 
 A PR above that runs divbast-pins runs `go run ./cmd/divbast-ci-checkout`
 and then `go -C .ci run ./cmd/divbast-pins -C ..`, which ci's
@@ -468,22 +473,28 @@ branch: RED before the change, GREEN after.
 - All linter gates are enforced as errors. Any suppression needs a
   justification beside it
 - **Go is modern and idiomatic**, under ci's `go/golangci.yml`, on the
-  standard library and `go.yaml.in/yaml/v4` alone, but for
-  `github.com/BurntSushi/toml`, with which the tests read
+  standard library, `go.yaml.in/yaml/v4` and divbast/ci's `supervise`
+  alone, but for `github.com/BurntSushi/toml`, with which the tests read
   `python/sources.toml` and `uv.lock`.
 - **Two Go modules.** The root module is the image's own code,
-  `cmd/divbast-ci-checkout` and `upstream`, and **never imports
-  divbast/ci**, so Renovate, whose clone has no `.ci`, can update it.
-  `test/go.mod` is the acceptance suite's: it replaces divbast/ci with
-  `../.ci` and the root module with `../`. `renovate.json` lists
-  `test/go.mod` in `ignorePaths` (the presets' list restated), and after
-  each Go update of the root module, and each move of ci's pin, runs
-  `go run ./cmd/divbast-ci-checkout` then `go -C test mod tidy`, which
-  brings the test module up to the root's versions. Code that imports
-  divbast/ci goes under `test/`; a test that needs no `.ci` and imports
-  a module the root must keep updated stays in the root module, as
-  `upstream` does for toml. divbast/ci's `go-lint`, `go-test` and
-  `acceptance` recipes run in `test/` themselves.
+  `cmd/divbast-ci-checkout` and `upstream`. It imports **one package of
+  divbast/ci's, `supervise`**, and replaces divbast/ci with `./.ci`; the
+  Containerfile copies ci's `go.mod` and `supervise/` there, and nothing
+  else of ci, so any other package of ci's fails the build.
+  `cmd/divbast-ci-checkout` **never imports divbast/ci**: Renovate, whose
+  clone has no `.ci`, runs it to get one. `test/go.mod` is the acceptance
+  suite's: it replaces divbast/ci with `../.ci` and the root module with
+  `../`. `renovate.json` lists `test/go.mod` in `ignorePaths` (the
+  presets' list restated), and after each Go update of the root module,
+  and each move of ci's pin, runs `go run ./cmd/divbast-ci-checkout`, then
+  `go mod tidy` and, last, `go -C test mod tidy`, which brings the test
+  module up to the root's versions; Renovate's own `go get` and
+  `go mod tidy` are skipped (`skipArtifactsUpdate`), as they cannot run
+  without `.ci`. All other code that imports divbast/ci goes under
+  `test/`; a test that needs no `.ci` and imports a module the root must
+  keep updated stays in the root module, as `upstream` does for toml.
+  divbast/ci's `go-lint`, `go-test` and `acceptance` recipes run in
+  `test/` themselves.
 - A check inside a Containerfile stage stays bash, under ShellCheck and
   shfmt; a Python helper is under ruff and ty: `build/replace_libs.py`
   with its own unittest run in the build, `python/pip_check.py` with
@@ -493,5 +504,5 @@ branch: RED before the change, GREEN after.
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is
   **GPL-3.0-only**; the image's licences label lists what it ships:
-  Bazarr's, every Python package's that names an SPDX licence, and the
-  carriers' components'
+  Bazarr's, every Python package's that names an SPDX licence, the
+  carriers' components' and divbast/ci's `supervise`, BSD-2-Clause

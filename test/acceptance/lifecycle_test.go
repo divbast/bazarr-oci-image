@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/divbast/bazarr-oci-image/internal/supervise"
+	"github.com/divbast/bazarr-oci-image/internal/program"
 	"github.com/divbast/ci/harness"
 )
 
@@ -32,7 +32,7 @@ const launcherPoll = 5 * time.Second
 
 // TestDockerStop stops a healthy Bazarr as a user does, with <engine>
 // stop, stops times over, on one /config: each time PID 1 exits 0 within
-// supervise.StopBound, Bazarr's database is closed cleanly, its
+// program.StopBound, Bazarr's database is closed cleanly, its
 // write-ahead log checkpointed and gone or empty, and the next start, in
 // the same container, is healthy again. The stops come at points spread
 // across the launcher's 5 s cycle. The slowest stop, and the slowest
@@ -79,7 +79,7 @@ func TestDockerStop(t *testing.T) {
 		took, code := stop(tb, e, c)
 		slowestStop = max(slowestStop, took)
 		harness.Equal(checks, fmt.Sprintf("stop %d: the container exits 0", i), 0, code)
-		checks.True(fmt.Sprintf("stop %d: PID 1 exits within %s of the stop", i, supervise.StopBound), took < supervise.StopBound, took.String())
+		checks.True(fmt.Sprintf("stop %d: PID 1 exits within %s of the stop", i, program.StopBound), took < program.StopBound, took.String())
 		wal := walLeft(tb, e, image, vol)
 		checks.True(fmt.Sprintf("stop %d: Bazarr's write-ahead log is gone or empty", i), wal == "absent" || wal == "0", wal+" bytes")
 		if tb.Failed() {

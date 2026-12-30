@@ -599,17 +599,26 @@ print()
 EOF
 
 # The image's own command: PID 1 around Bazarr's launcher, and the
-# HEALTHCHECK's probe. Static, on the standard library and go.yaml.in/yaml,
-# which go.sum holds to its hash. It carries Bazarr's version, and the
-# venv's interpreter as the deps stage found it.
+# HEALTHCHECK's probe. Static, on the standard library, divbast/ci's
+# supervise and go.yaml.in/yaml, which go.sum holds to its hash. It
+# carries Bazarr's version, and the venv's interpreter as the deps stage
+# found it.
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
-# The root module needs nothing from divbast/ci: the acceptance suite,
-# which does, is the test module's, which the build never reads
+# The root module takes one package from divbast/ci, supervise, which
+# starts and reaps PID 1's children: go.mod replaces divbast/ci with .ci,
+# so the build needs ci's go.mod and that package there, and nothing else
+# of ci. The acceptance suite is the test module's, which the build never
+# reads
 COPY go.mod go.sum ./
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci go.mod .ci/go.mod
+# hadolint ignore=DL3022
+COPY --from=divbast-ci supervise/ .ci/supervise/
 COPY cmd/divbast-bazarr/ cmd/divbast-bazarr/
-COPY internal/supervise/ internal/supervise/
+COPY internal/program/ internal/program/
 COPY internal/probe/ internal/probe/
 COPY internal/bazarrconfig/ internal/bazarrconfig/
 COPY --from=deps /python-path /tmp/python-path
@@ -678,7 +687,8 @@ ENV PATH=/app/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 # them: this repository's and Bazarr's, GPL-3.0-only; the three tool
 # carriers' SBOM components (unrar, FFmpeg, MediaInfo, MediaInfoLib,
 # ZenLib, tinyxml2, int128, jni, tfsxml); and the metadata of each Python
-# package, the venv's and Bazarr's libs/. A component or package whose
+# package, the venv's and Bazarr's libs/; and divbast/ci's supervise,
+# BSD-2-Clause, built into divbast-bazarr. A component or package whose
 # entry names no SPDX licence is left out. The SBOM label is what ci's scan
 # reads. Which file carries which licence is in each package's dist-info,
 # and in /usr/local/share/doc for the tools.
