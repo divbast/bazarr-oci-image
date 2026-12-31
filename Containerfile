@@ -28,7 +28,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # headers and the libharfbuzz.so link name, so this stage downloads that
 # .deb alone, at the build and sha256 apt.lock.json locks, and keeps those
 # two, which the toolchain takes beside the libharfbuzz0b they link.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc AS harfbuzz
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:b42a4933bc6106c083bb40cda11da0cda42a7fd69deb8479f09e2497b3caa550 AS harfbuzz
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -54,7 +54,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
 # and libxslt's for lxml, the image libraries', zlib's, HarfBuzz's and
 # FriBiDi's for Pillow, and libpq's, with its pg_config, for psycopg2.
 # Python's headers come with the image.
-FROM dhi.io/python:3.13.18-debian13-dev@sha256:9b69e06246b2c90932bebc3e4b357c05393a88a445eae9de9a66397d2f103cbc AS toolchain
+FROM dhi.io/python:3.13.18-debian13-dev@sha256:b42a4933bc6106c083bb40cda11da0cda42a7fd69deb8479f09e2497b3caa550 AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -276,7 +276,7 @@ RUN if ! { [[ "$(tail -n 1 bazarr/main.py)" == '    webserver.start()' ]] \
 # from running: the lockfile's @parcel/watcher, fsevents and msw have
 # one, none is needed to build, and the prepare script sets up husky's git
 # hooks. vite writes the build into frontend/build.
-FROM dhi.io/node:24.24.0-debian13-dev@sha256:a2a862e09c1ca798a778cc08be2c80bf780badf74c85597bba18a38dc7191aec AS frontend
+FROM dhi.io/node:24.24.0-debian13-dev@sha256:05e498326f85fb3e4068ee066501ea4e92034d9f264276a388450002799763f2 AS frontend
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src/frontend
 COPY --from=fetch /src/frontend/ ./
@@ -603,7 +603,7 @@ EOF
 # supervise and go.yaml.in/yaml, which go.sum holds to its hash. It
 # carries Bazarr's version, and the venv's interpreter as the deps stage
 # found it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:029af77882b878790548124838c9d1c039fd497263a2798f7cf3edfd772e2db3 AS probe
 ARG BAZARR_VERSION
 WORKDIR /src
 # The root module takes one package from divbast/ci, supervise, which
