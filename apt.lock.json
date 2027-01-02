@@ -55,7 +55,7 @@
         {"package": "libwebpdemux2=1.5.0-0.1+deb13u0+dhi0", "sha256": "58718b75ecbeb33bf255e78aa4d509de2b6dc0c8a31f8bfd2156697f9472ec26"},
         {"package": "libwebpmux3=1.5.0-0.1+deb13u0+dhi0", "sha256": "d6e17b15ea8246eee1584c49603c9f4852871f39f5cc8a3e58f6d908a32d84d4"},
         {"package": "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "3c29d7197ea2a3f79ccdfacef228679c7cb48e8cf34567e5d0f1325e468e1575"},
-        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi3", "sha256": "83860a1ebcf42ab276fded28fb2d373324f72475828457916e53c4c5b7318526"},
+        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi4", "sha256": "0d1c328bd566e9303ee4a90028fdc221911ce91123eaa560cd72deec147474ff"},
         {"package": "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "aba86f22d370d91fc6defe5bbe37385a7b380731c55e55693154c5f65538e351"}
       ],
       "arm64": [
@@ -102,10 +102,10 @@
         {"package": "libwebpdemux2=1.5.0-0.1+deb13u0+dhi0", "sha256": "4cfbacce5d03180164bf24cbed33a56627f9a3bce24d87d23e4857bd229fa299"},
         {"package": "libwebpmux3=1.5.0-0.1+deb13u0+dhi0", "sha256": "05e9a34177720e17a994eecae56c6edc050840607822ad5dd23ad97b236f775e"},
         {"package": "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "a09c6b4a47c5c10869e1db37e53ed93ddba96a258589ed6d8b89951e0cc3e652"},
-        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi3", "sha256": "3a10f6f615f5c8551110312597a34c93d50f1f1783c5c764a6113b60377fcf9e"},
+        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi4", "sha256": "77fdb04cb71b5b1e7f966e50420418ceb5a1f01f8f25d8c7825c35b6023ddae7"},
         {"package": "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "7ef82c33831bd4e0dcad308102740095874bcf158f8b237ec533fb33d9a527fc"}
       ],
-      "inputs": "sha256:a45973c2c267720c0590a988898feca3d82f154b66118df5af51bbd927326129"
+      "inputs": "sha256:8978a277b9280df43eb463d663120d6ca6b3a5ad29ba5ae5df22b98769727e51"
     },
     "toolchain": {
       "amd64": [
@@ -232,8 +232,8 @@
         {"package": "libwebpmux3=1.5.0-0.1+deb13u0+dhi0", "sha256": "d6e17b15ea8246eee1584c49603c9f4852871f39f5cc8a3e58f6d908a32d84d4"},
         {"package": "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "cd61aa6756f60f243cc87b68b28587c96a01394f32c1bd75e84dc09266d435cc"},
         {"package": "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "3c29d7197ea2a3f79ccdfacef228679c7cb48e8cf34567e5d0f1325e468e1575"},
-        {"package": "libxslt1-dev=1.1.35-1.2+deb13u3+dhi3", "sha256": "162289170df9a30af206f6f272cd7582c6811de9e4e20d93a51b99f8dc7121a6"},
-        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi3", "sha256": "83860a1ebcf42ab276fded28fb2d373324f72475828457916e53c4c5b7318526"},
+        {"package": "libxslt1-dev=1.1.35-1.2+deb13u3+dhi4", "sha256": "25b5c4509a0aa0b7d2cab3762bb54e7ca1d4bcff6c7d8cc0677ef1e66e1bf0da"},
+        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi4", "sha256": "0d1c328bd566e9303ee4a90028fdc221911ce91123eaa560cd72deec147474ff"},
         {"package": "libyuv-dev=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "7567e8b4e7d20602d8e0e6b394533e21d92f3b9ed8e0dd5679b9bded76d2fe4b"},
         {"package": "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "aba86f22d370d91fc6defe5bbe37385a7b380731c55e55693154c5f65538e351"},
         {"package": "libzstd-dev=1.5.7+dfsg-1+deb13u1+dhi0", "sha256": "fb3f99d777ce699d9916814cf8843d22c5d2b8322bb01432c7a27d850945e307"},
@@ -370,8 +370,8 @@
         {"package": "libwebpmux3=1.5.0-0.1+deb13u0+dhi0", "sha256": "05e9a34177720e17a994eecae56c6edc050840607822ad5dd23ad97b236f775e"},
         {"package": "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "d72913250366b7d90ed8e8b0862ae04f984031de87c5b55593fc76ca58b8b765"},
         {"package": "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6", "sha256": "a09c6b4a47c5c10869e1db37e53ed93ddba96a258589ed6d8b89951e0cc3e652"},
-        {"package": "libxslt1-dev=1.1.35-1.2+deb13u3+dhi3", "sha256": "2a7ec1d870be5b466022b4ca2717353938822dcb1c39ab771019ac22c3ed0711"},
-        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi3", "sha256": "3a10f6f615f5c8551110312597a34c93d50f1f1783c5c764a6113b60377fcf9e"},
+        {"package": "libxslt1-dev=1.1.35-1.2+deb13u3+dhi4", "sha256": "80b2fdbb1ec300b71d2b4ccea8b40db0129f6770601ab422d502f6a4af232cd9"},
+        {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi4", "sha256": "77fdb04cb71b5b1e7f966e50420418ceb5a1f01f8f25d8c7825c35b6023ddae7"},
         {"package": "libyuv-dev=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "e8c2a475a58c818fd8c788335a94713d20d56543517d2cc1620d42ee3e023ab8"},
         {"package": "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0", "sha256": "7ef82c33831bd4e0dcad308102740095874bcf158f8b237ec533fb33d9a527fc"},
         {"package": "libzstd-dev=1.5.7+dfsg-1+deb13u1+dhi0", "sha256": "038d65df0e071250dba903c0c36eb3544f4fc739300fe962beb5651958710ee0"},
@@ -385,7 +385,7 @@
         {"package": "rustc=1.101.0-0", "sha256": "0c13ce753b08352c124d8e8bfe29f4f19ff50744916b78161ed180ebd8aa35ea"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "e63e4f6a6c73fb6727b0d25adc25626bd0c29fac3656361b892b815f329d1940"}
       ],
-      "inputs": "sha256:3bf67cbda70e6f29158347b3bb4cc7122147f73ff12f61b4bba48155b53dbdf6"
+      "inputs": "sha256:41bdc2810dc570a0484ce7b297135ac61da3c9662d9317caaf75128ddb536dbb"
     }
   }
 }

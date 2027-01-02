@@ -66,7 +66,7 @@ packages = [
   "libtiff-dev=4.7.0-3+deb13u3+dhi3",
   "libwebp-dev=1.5.0-0.1+deb13u0+dhi0",
   "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
-  "libxslt1-dev=1.1.35-1.2+deb13u3+dhi3",
+  "libxslt1-dev=1.1.35-1.2+deb13u3+dhi4",
   "make=4.4.1-2+deb13u0+dhi1",
   "pkgconf=1.8.1-4+deb13u0+dhi1",
   "postgresql-client-18=18.7-4+dhi",
@@ -127,6 +127,6 @@ packages = [
   "libwebpdemux2=1.5.0-0.1+deb13u0+dhi0",
   "libwebpmux3=1.5.0-0.1+deb13u0+dhi0",
   "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
-  "libxslt1.1=1.1.35-1.2+deb13u3+dhi3",
+  "libxslt1.1=1.1.35-1.2+deb13u3+dhi4",
   "libyuv0=0.0.1904.20250204-1+deb13u0+dhi0",
 ]
